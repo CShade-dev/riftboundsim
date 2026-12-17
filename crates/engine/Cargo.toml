@@ -1,0 +1,15 @@
+[package]
+name = "rb_engine"
+version = "0.4.0"
+edition = "2021"
+description = "Riftbound rules engine and AI"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# the bundled puzzles are stored compressed
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+# examples/content.rs: the hashes in a content manifest
+sha2 = "0.10"

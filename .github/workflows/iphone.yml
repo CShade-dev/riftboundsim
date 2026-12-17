@@ -1,0 +1,188 @@
+name: iPhone app
+
+# Every push to main: build the iPhone app (an unsigned .ipa; SideStore signs it with your Apple ID
+# as it installs it), release it, and publish the SideStore source and the live content (cards,
+# puzzles, decks) the app checks for. See docs/UPDATES.md for the one-time setup.
+#
+# Where it publishes:
+# - by default, this repository: the .ipa as a release, the rest on its GitHub Pages site
+#   (Pages on a free account needs a public repository);
+# - with the repository variable UPDATES_REPO set (owner/name of a second, public repository) and
+#   the secret UPDATES_TOKEN (a token that can write to it), everything goes there instead, so this
+#   repository, with the code, can stay private.
+#
+# Only the iPhone build runs on macOS (its minutes cost the most on a private repository); the
+# checks and the publishing run on Linux.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: iphone-app
+  cancel-in-progress: true
+
+env:
+  BUNDLE_ID: com.calebshade.riftboundpractice
+  UPDATES_REPO: ${{ vars.UPDATES_REPO }}
+
+jobs:
+  # where things go, and the live content (checked the way the app will use it)
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      base: ${{ steps.where.outputs.base }}
+      dl: ${{ steps.where.outputs.dl }}
+      pages: ${{ steps.where.outputs.pages }}
+      version: ${{ steps.where.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Where updates are published
+        id: where
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ -n "$UPDATES_REPO" ]; then
+            echo "base=https://raw.githubusercontent.com/$UPDATES_REPO/main" >> "$GITHUB_OUTPUT"
+            echo "dl=https://github.com/$UPDATES_REPO/releases/download" >> "$GITHUB_OUTPUT"
+            echo "pages=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=https://$owner.github.io/$repo" >> "$GITHUB_OUTPUT"
+            echo "dl=https://github.com/$GITHUB_REPOSITORY/releases/download" >> "$GITHUB_OUTPUT"
+            echo "pages=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/desktop/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: content-${{ hashFiles('Cargo.lock') }}
+          restore-keys: content-
+      - name: Check and publish the live content
+        env:
+          BASE: ${{ steps.where.outputs.base }}
+        run: |
+          rustup update stable
+          mkdir -p site/content
+          # the published manifest, so the version only goes up when the data changed
+          curl -fsSL "$BASE/content/manifest.json" -o site/content/manifest.json || rm -f site/content/manifest.json
+          cargo run --release -p rb_engine --example content -- site/content --notes "$(git log -1 --pretty=%s)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: content
+          path: site/content
+
+  # the app itself
+  ipa:
+    needs: content
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Rust and XcodeGen
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-ios
+          brew install xcodegen
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ios-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ios-
+      - name: Build the app
+        env:
+          RB_CONTENT_URL: ${{ needs.content.outputs.base }}/content/manifest.json
+          RB_BUILD: ${{ github.run_number }}
+        run: ./ios/build.sh ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: ios/build/Riftbound.ipa
+
+  # the release, the SideStore source and the content, wherever they go
+  publish:
+    needs: [content, ipa]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE: ${{ needs.content.outputs.base }}
+      DL: ${{ needs.content.outputs.dl }}
+      APP_VERSION: ${{ needs.content.outputs.version }}
+      TAG: build-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: content
+          path: site/content
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+          path: build
+      - name: Release the build
+        env:
+          GH_TOKEN: ${{ vars.UPDATES_REPO && secrets.UPDATES_TOKEN || github.token }}
+        run: |
+          target="${UPDATES_REPO:-$GITHUB_REPOSITORY}"
+          gh release create "$TAG" build/Riftbound.ipa --repo "$target" --title "Riftbound $APP_VERSION (build $GITHUB_RUN_NUMBER)" --notes "$(git log -1 --pretty=%B)" \
+            || gh release upload "$TAG" build/Riftbound.ipa --repo "$target" --clobber
+      - name: The SideStore source
+        run: |
+          curl -fsSL "$BASE/apps.json" -o prev-apps.json || rm -f prev-apps.json
+          python3 tools/sidestore_source.py --out site/apps.json --previous prev-apps.json --ipa build/Riftbound.ipa \
+            --url "$DL/$TAG/Riftbound.ipa" --version "$APP_VERSION" --build "$GITHUB_RUN_NUMBER" \
+            --notes "$(git log -1 --pretty=%s)" --base "$BASE" --owner "$GITHUB_REPOSITORY_OWNER" --bundle-id "$BUNDLE_ID"
+          cp ios/Riftbound/Assets.xcassets/AppIcon.appiconset/icon-1024.png site/icon.png
+          cat > site/index.html <<HTML
+          <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+          <title>Riftbound builds</title>
+          <body style="font-family:-apple-system,sans-serif;background:#0b1628;color:#e9dfc6;padding:24px">
+          <h1>Riftbound</h1><p>Build $GITHUB_RUN_NUMBER (version $APP_VERSION).</p>
+          <p><a style="color:#f0b549" href="sidestore://source?url=$BASE/apps.json">Add to SideStore</a> ·
+          <a style="color:#f0b549" href="$DL/$TAG/Riftbound.ipa">Download the .ipa</a></p>
+          <p>Source address: $BASE/apps.json</p>
+          <p style="opacity:.6">Unofficial fan project, not made or endorsed by Riot Games.</p></body>
+          HTML
+      - name: Publish to the updates repository
+        if: env.UPDATES_REPO != ''
+        env:
+          TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:$TOKEN@github.com/$UPDATES_REPO.git" updates
+          rm -rf updates/content
+          cp -R site/. updates/
+          cd updates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Build $GITHUB_RUN_NUMBER" && git push || echo "Nothing new to publish"
+      - uses: actions/upload-pages-artifact@v3
+        if: env.UPDATES_REPO == ''
+        with:
+          path: site
+
+  pages:
+    needs: [content, publish]
+    if: needs.content.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

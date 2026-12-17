@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/engine", "crates/desktop"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Two iPhone fixes in vendored crates, each explained in its RIFTBOUND.md:
+# egui-winit: the keyboard's Return key did nothing.
+# winit: the drawing surface was the safe area's size, stretched over the whole screen.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
+winit = { path = "vendor/winit" }

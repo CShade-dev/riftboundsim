@@ -1,0 +1,6 @@
+target/
+*.png.tmp
+.DS_Store
+ios/build/
+site/
+prev-apps.json

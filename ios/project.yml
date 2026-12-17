@@ -1,0 +1,51 @@
+# XcodeGen spec for the iPhone app (build.sh runs `xcodegen generate` with it). The app is a thin
+# shell: main.m calls into librbapp.a, the Rust code built by build.sh.
+name: Riftbound
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+targets:
+  Riftbound:
+    type: application
+    platform: iOS
+    sources:
+      - path: Riftbound
+    settings:
+      base:
+        PRODUCT_NAME: Riftbound
+        PRODUCT_BUNDLE_IDENTIFIER: ${RB_BUNDLE_ID}
+        # the app's version (crates/desktop/Cargo.toml) and build number (build.sh sets both)
+        MARKETING_VERSION: ${RB_VERSION}
+        CURRENT_PROJECT_VERSION: ${RB_BUILD}
+        DEVELOPMENT_TEAM: ${RB_TEAM}
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_FILE: Riftbound/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+        DEAD_CODE_STRIPPING: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/build/device
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": $(PROJECT_DIR)/build/sim
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        # (what `--print native-static-libs` lists for librbapp.a, besides the frameworks below)
+        OTHER_LDFLAGS: ["-lrbapp", "-lresolv", "-lobjc", "-lc++"]
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+      - sdk: CoreFoundation.framework
+      - sdk: CoreGraphics.framework
+      - sdk: QuartzCore.framework
+      - sdk: Metal.framework
+      - sdk: AudioToolbox.framework
+      - sdk: CoreAudio.framework
+      - sdk: AVFoundation.framework
+      - sdk: AVFAudio.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: Network.framework

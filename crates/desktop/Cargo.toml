@@ -1,0 +1,45 @@
+[package]
+name = "riftbound"
+version = "0.5.0"
+edition = "2021"
+description = "Riftbound practice simulator: desktop and iPhone app"
+
+# the app is a library: the desktop binary is `main.rs`; the iPhone build makes it a static library
+# (`cargo rustc --lib --crate-type staticlib`, see ios/build.sh)
+[lib]
+name = "rbapp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "riftbound"
+path = "src/main.rs"
+
+[dependencies]
+rb_engine = { path = "../engine" }
+eframe = { version = "0.37", default-features = false, features = ["default_fonts"] }
+egui = "0.37"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "3"
+# live content updates: each downloaded file is checked against its SHA-256
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# multiplayer: encrypted peer-to-peer connections that get through home routers
+iroh = "1.6"
+tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+# sound effects (made in code; your own files in the sounds folder replace them)
+rodio = "0.23"
+# the daily puzzle follows your local date
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# desktop: OpenGL, the system clipboard
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "clipboard"] }
+
+# iPhone: Metal (through wgpu), and UIKit for the clipboard, the screen staying on and links
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSDictionary", "NSPathUtilities", "NSArray"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIPasteboard", "UIResponder", "UIFeedbackGenerator", "UIImpactFeedbackGenerator", "UINotificationFeedbackGenerator", "UISelectionFeedbackGenerator"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }

@@ -1,0 +1,227 @@
+{
+ "note": "AI meta cycle: the best available list for each of the top 20 legends. Ranking: riftbound.gg 'Radiance Post-Ban Meta Tier List Prediction' (Nov 2026). kind=event: a placing list from a tournament (these events may predate the Nov 23 2026 bans, but none of these lists uses a card banned then). kind=community: a post-ban list from Piltover Archive with no tournament result yet. Every list here imports as a legal 40/12/3 deck with no Standard-banned card (see crates/engine/examples/metacheck.rs).",
+ "updated": "2026-11-30",
+ "ranking_source": "https://riftbound.gg/radiance-post-ban-prediction-tier-list/",
+ "decks": [
+  {
+   "rank": 1,
+   "legend": "Azir",
+   "tier": 1,
+   "title": "Post-Ban Azir (no Hidden blade)",
+   "author": "Comrade Christian",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/73c2fd2e-87f6-44d3-b511-0e5e9b4e3ab3",
+   "code": "CMAAAAAAAAAQCAAAFIAACAIAADLACAAFAIAAALJ2AQBQAIJKTEA4MAIBAQACOAIFAANQEBQAECAQCBABAAANKAIBAMAKGAIBAYACCAIGAEVAEAQAADQADJQCAQBQBMIBYUA5EAOZAEAQCBIAQMAQEAIAADQACAIFAAUAGAIEACUQCAIFAASQCBQAFEAQGAFRAE"
+  },
+  {
+   "rank": 2,
+   "legend": "Vex",
+   "tier": 1,
+   "title": "THE BEST VEX - Post Ban",
+   "author": "TCGPrizmatic",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/594992ad-ce4c-407a-b7d3-7326e0d212cb",
+   "code": "CQAAAAAAAAAQCAYBAECQAAIBAQAQCAQAAMBAAAAAFUALAAIDAUAAAKYAFQAGGAIGAAAGWAYCAMAABBIBACIQCAIEAAACUAIGAAAGUBQFAAAAAOQAIMAKSAIAY4AQBIACAMBQAABLAA2QBCYBAYCAAAEAAEAIGAIARUAQBEIBACLACAHIAEAQIAIASMAQCBIAABZAEBQAACOQCAFDAEAAEAIFAAACQAQGAAACSADFAQAQAAAAVEAQCAYAAAWQCBAAACAACAIEAEADYAIEAAAJMAI"
+  },
+  {
+   "rank": 3,
+   "legend": "Rek'Sai",
+   "tier": 1,
+   "title": "Best-Of Rek'Sai, Stuttgart",
+   "author": "Aksel",
+   "kind": "event",
+   "event": "S5 Regional Championship Stuttgart (Best-Of)",
+   "url": "",
+   "code": "CQAAAAAAAEAQIAABAEAAAAABAEAAAAGWAECAIAAAAAGAAHIA2EAQBUYBAIBQAAAZACXQCAQEAAAAEAEZAECAMAAAAMAA4ADUACAQCAAEAEAAAAFDAIBQGAAACYAB2AF3AEAQIAAACUBQMAAAO4AKGAIAUYAQCAIEAAAKSAICAICQAAAPACBQCAIGAAAISAIBAECQAAADAEBQAAA5"
+  },
+  {
+   "rank": 4,
+   "legend": "Kai'Sa",
+   "tier": 1,
+   "title": "POST BAN KAISA",
+   "author": "mom sky",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/490f2706-6c62-44cc-b0e7-ebe72266d076",
+   "code": "CMAAAAAAAAAACAQAAADVSAAAAMCQAAAJBQOV65ABAMAEKAIGAABQIBAAAAHFOXL2AEBQAUABAUAEEAIGAA6AIBIAAAMCO2PXAGUAEAQDAAK5QAIBAQANIAIBAUAAGAABAECQAPIEAQAAAFTDPP4ACAQDAAKUUAIFAABQCBQAHQAQAABH"
+  },
+  {
+   "rank": 5,
+   "legend": "Rengar",
+   "tier": 2,
+   "title": "Rengar, 1st place",
+   "author": "Maxiking1510",
+   "kind": "event",
+   "event": "RRO26, Nov 15 2026 (1st)",
+   "url": "",
+   "code": "CMAAAAAAAEAQAAD6AAAAAAIBAAAAOAYEAAAAYJ4EAGEACAIDABQQIBAAAIKWC4AEAEAABHABAICAA4VYAEAQKACTAEDAAUIDAMBQAFOZAHNACAYEAAOHRNYBAEDABIYBAABQCAYACUBAKAADKUAQMAADAIAQAAE4AEAQKACTAECAA6A"
+  },
+  {
+   "rank": 6,
+   "legend": "Ornn",
+   "tier": 2,
+   "title": "Best-Of Ornn, Stuttgart",
+   "author": "EclipseFactor",
+   "kind": "event",
+   "event": "S5 Regional Championship Stuttgart (Best-Of)",
+   "url": "https://piltoverarchive.com/decks/view/645bdee9-b2e0-46c3-8e1e-beb77a628474",
+   "code": "CMAAAAABAEAAAKQAAAAAAAAEAQAAALCRLFNQGAYAFIXDQAQEAA2U4AIFAA5AGAQAAAVS2AIFAAPQCBQAFIBACAAAHQEAGABNGM5EBPIB2UA5SAO5AEAQCBIAFAAQEAYAEA6QEAQAAAVS2AIGAAUQCAYAHI"
+  },
+  {
+   "rank": 7,
+   "legend": "Sett",
+   "tier": 2,
+   "title": "Best-Of Sett, Stuttgart",
+   "author": "slodkibartus",
+   "kind": "event",
+   "event": "S5 Regional Championship Stuttgart (Best-Of)",
+   "url": "",
+   "code": "CMAAAAAAAAAQCAAAPYAACAIAADLACAAFAUAABBABRAA46APIAGHAEAIDABQQGBAAMFYHQAIFABJQEBQAJGAQCAIBAMAGSAYDAAAPAAMNAKNAEAQEACYADWQBAEDABJABAABQEAAATQA6AAIBAQAGUAQFABKYGAIAAEAAB4AB"
+  },
+  {
+   "rank": 8,
+   "legend": "Master Yi",
+   "tier": 2,
+   "title": "THE BEST MASTER YI - Post Ban",
+   "author": "TCGPrizmatic",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/ce8d69dc-f39d-4989-97b1-082573cdd379",
+   "code": "CQAAAAAAAAAQCBABAECAAAIBAQAQCAQAAMCQAAAAFMAC2AB2ACCACAEIAEBQGAAAEQAGCADJAICAAABVAB4AGAQAAAAC4AE4AEAQIAAAFIAQKAAAKMDACAAAACMAEAIBAAABGAIDAAANSAIBAQAQA4IBAUAAAUIBAYAABIQBAACACAAAACIQCAIDAAACAAQFAAACQACVAECQCABGAAAQIAIAOE"
+  },
+  {
+   "rank": 9,
+   "legend": "Ezreal",
+   "tier": 2,
+   "title": "Ezreal, 2nd place",
+   "author": "GK",
+   "kind": "event",
+   "event": "RRO26 (2nd)",
+   "url": "https://piltoverarchive.com/decks/view/59b3777d-0e67-476e-a9c1-d9fca0355a89",
+   "code": "CUAQIBQBAIAAAACZACTACAYEAQAAAAC7AB2ABKIBAC2QCAYDAAAEMACQACGACAQEAAAESADZAECACAEWAEBAEAIAAAALUAICAQAABAABACFACAIFAMAAAADJACPQEAFIAIBAGAAARAAQB6ABAECAAAGUAEAQKAACAUAQMAAAMUBAEAYBAQAABBABAECQAAB5AEDAAADFAEBQEAAAAB5QBQABAEBQAAB5AECAAAEPAEAQKAACAU"
+  },
+  {
+   "rank": 10,
+   "legend": "Orianna",
+   "tier": 3,
+   "title": "Best-Of Orianna, S5 RC Europe",
+   "author": "CATL LuscoLuna",
+   "kind": "event",
+   "event": "S5 Regional Championship Europe (Best-Of)",
+   "url": "",
+   "code": "CMAAAAAAAEAQAABKAAAAAAIBAAAFSBIFAAACWLJ2HRNQEAYAFJAAEBAAGVHACBIAHIAQMAAYAIAQGABYAECAARIDAEAAA2IEAMAFDVIB3AA52AICAYACVEIBAABACAYAEABAKABIHUBQEAYAFVIQCBIAD4AQMABJAEDAAKQ"
+  },
+  {
+   "rank": 11,
+   "legend": "Kennen",
+   "tier": 3,
+   "title": "Kennen post ban v1",
+   "author": "",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/d8752ebb-a48b-492f-b743-156d33b10cad",
+   "code": "CMAAAAABAEAABJQBAAAAAAAAAMBQAAFZAHGADVQBAICQA2E4AEBAMADJQEAQKAQAACUQDLIBAIBQBFIBSYAQCBAAQAAQCBIAMMAQMADLAUBQAAGGAHDQDKQCAUBQBCABRMAYYAMRAHKACAIEACJQCAQFACNQDJIBAECQC4IAAEAQAAGAAECAEAAAVQA5KAICAMAIWAMRAEBAKADEQMAQEBQAMV6ACBIBOE"
+  },
+  {
+   "rank": 12,
+   "legend": "Lillia",
+   "tier": 3,
+   "title": "AFTER BANS BEST DECK IN FORMAT",
+   "author": "",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/4d170254-ac68-4236-b55f-8711e4d3aecc",
+   "code": "CMAAAAAAAAAQCAABFIAACAIAAFMQAAYFAAAC2OR4L5TQCAYAEQBQIACFJZJQGAIDAAVACBAAH4BAMABAGUCQGAAAFNOKCAQCAMACBWIBAICABUIB4YAQCBABKIAQKABGAABQCAAALQAQGABAAICQAKB5AIAQIAF6AEAQMABJAECACUQ"
+  },
+  {
+   "rank": 13,
+   "legend": "Irelia",
+   "tier": 3,
+   "title": "Irelia UPDATED",
+   "author": "1A1amshony",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/a14e8bb0-b9b7-4bf9-b7e7-739f3d31f5ca",
+   "code": "CMAAAAAAAAAACAQAAAVKMAIAAACAGAAAFU5MOAICAMADHRABAECAANIBAYACAAYCAAACXLIBAMBQAJECAGCQCAIEACLACBIDAAAC5LABUEBAKAYAFWEADQYB3IA6CAIBAQAM2AIBAUACMAIGABSQAAQCAAAC7KIBAIDAAZLJAIAQGABNAECABAABAEBQBYIB"
+  },
+  {
+   "rank": 14,
+   "legend": "Viktor",
+   "tier": 3,
+   "title": "Viktor Control Radiance",
+   "author": "",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/a3097e22-1c31-4d5d-aeb3-8074bfad044f",
+   "code": "CMAAAAAAAEAQAAGWAEAAAAABAEAAAWIEAIAABUIB2UAQEAYATMA3AAIDAQAE5GIBUUAQCBQAOQBQEAAAL7OQCAQDABDFAAQGAB3X4BADAAAHJ5QBREBAEAYA3AA5YAICAQAEPUQBAEDABBYBAABQCAAA4AAQCBAAUQAQEBIAHWBQCAICAAAHXXIBAEAAB5QB"
+  },
+  {
+   "rank": 15,
+   "legend": "LeBlanc",
+   "tier": 3,
+   "title": "Post Ban Leblanc",
+   "author": "",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/89adb18d-23e7-4744-b1d9-1b582767242e",
+   "code": "CQAAAAAAAAAQCBABAEDAAAIBAQAQCAYAAMBQAAAAOQANQAIA5QAQCAYAACSQCAIFAAADCBIBAAAAAYABAMAABGYBAUCAAACDABHABLIBACXQCAGIAEBAIAIAVQAQBMABAIDAAAD3ACAQCBICAAAABVIBACUQEAIDAAAKGAICAQAABUIBADVQCAIEAEAFUAIGAAAKCAIAAMAQAAAA4AAQCAYAABIAEBIAAB7ABAYBAEBAIAAAJYAMQAIBAQAQAWQ"
+  },
+  {
+   "rank": 16,
+   "legend": "Diana",
+   "tier": 3,
+   "title": "Diana Post Ban",
+   "author": "Chenguin",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/7dd2e15f-b462-4b2b-9065-da3bbc27a5c4",
+   "code": "CMAAAAAAAAAACAQAABM2MAIAAABQGAAAL5T4OAICAQAFBRQBAECQAMIFAMAAAXNJAGWQCAIBAAFQEAYARAAYYAICAQAIAAMWAEAQKAB2AMBAAAFTAGQQEAQDACJADWABAQCAAP2PYUA42AIAAIAQIAEDAEBAKAB5IIBAGAAAVEA22ANTAEAQGAERAEAQIACP"
+  },
+  {
+   "rank": 17,
+   "legend": "Kha'Zix",
+   "tier": 3,
+   "title": "THE BEST KHA'ZIX - Post Ban",
+   "author": "TCGPrizmatic",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/4b0150a1-b2d7-496f-8264-df343938c2b6",
+   "code": "CQAAAAAAAAAAEAIAAMAH4AIDAEAQKAAAAQAQGAAAMEBQIAAAOAAJMAIAZIAQCBIAABPQCBQAABUQMAIAAAAJYAIBAMAABDABAICAAADYACAACAIFAAAFGAIFAEAHCAIGAAAFKBQBAAAABKQCAMBQAADJACFQCAERAEBQIAAAL4AI2AIA5QAQCBABACHQCAQFAAAFCAFEAEBAMAAANIAKIAIAAMBAAAAASEAQBKIBAECQAACVAEDAAADFAEBAGAAANEAIQAIBAQAQBDYB"
+  },
+  {
+   "rank": 18,
+   "legend": "Evelynn",
+   "tier": 3,
+   "title": "Undefeated Evelynn Post Ban List",
+   "author": "",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/6cf225a4-f774-4ded-8954-1fbc3901d267",
+   "code": "CQAAAAAAAEAQMAIBAUAAAAABAEDACAIEAUBAAAAAU4AQBRYBAMBQAAEFAEAIWAIASEAQEBABACIQCAEWAEBQKAAAKMAHGAFTAEBQMAAAIYAGOADJAABQCAAAACQAEAIEAAAI2AIDAYAABGIBACOQCAFFAEBACAYAABUQCBQAABJQEAIAAAAKSAIBAQAABAABAAAQIAAARUAQ"
+  },
+  {
+   "rank": 19,
+   "legend": "Riven",
+   "tier": 4,
+   "title": "Post Ban Riven",
+   "author": "Moe",
+   "kind": "community",
+   "event": "",
+   "url": "https://piltoverarchive.com/decks/view/2686d59f-3f6d-497f-a747-b137f97a8920",
+   "code": "CQAAAAAAAAAQCBABAECQAAIBAMAQCAQAAMCQAAAAFUADUAFJAEALAAIAXEAQCBAAAA2QEBQAABUQBFQBAYAQAAAAFYAQGAAASEAQCBAAACAACAIEAEAJGAIBAUAAAZACAYAAAHAANMBQCAAAACVAEBAGAAACAAFDAEAKKAIAVUAQCBQBABZAABABAQAQBFQBAECQAABIAECQCABGAIDAAABCAAUQAAIGAEAHE"
+  },
+  {
+   "rank": 20,
+   "legend": "Lucian",
+   "tier": 4,
+   "title": "Hartford RQ Lucian",
+   "author": "Jeeves",
+   "kind": "event",
+   "event": "Regional Qualifier Hartford",
+   "url": "https://piltoverarchive.com/decks/view/b2c99c93-c02a-4d8c-96db-f912ea2516bc",
+   "code": "CMAAAAAAAAAACAQAAADX4AAAAMAQAABHAQBQAFS7MG4ACAIEABQQGBIAAACA3AABQQAZYAIBAMAHGAYEAAJRM5ADAIAABAIBVIBAKAYANFY3OAOQAHNACAIEABYAAAQBAAAJCAICAMABK3ICAEAABHABAECAA4ABAMAHC"
+  }
+ ]
+}

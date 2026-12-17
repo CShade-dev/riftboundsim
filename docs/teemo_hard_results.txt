@@ -1,0 +1,25 @@
+decks/teemo_best.txt: 71.4% (range 67.3–75.2) over 500 games, 1170s
+decks/teemo_best_v1.txt: 62.8% (range 58.5–66.9) over 500 games, 1193s
+decks/teemo_caleb_tuned.txt: 46.4% (range 42.1–50.8) over 500 games, 1171s
+decks/teemo_caleb.txt: 21.2% (range 17.8–25.0) over 500 games, 1155s
+                 list 1   list 2   list 3   list 4
+Azir                92%      84%      64%      24%
+Vex                 76%      60%      36%      28%
+Rek'Sai             52%      72%      40%       4%
+Kai'Sa              28%      28%       0%       4%
+Rengar              64%      48%      28%       8%
+Ornn                96%      88%      80%      48%
+Sett                60%      40%      28%      16%
+Master Yi           44%      40%      20%       8%
+Ezreal              84%      80%      36%       8%
+Orianna             60%      56%      68%      24%
+Kennen              88%      84%      76%      32%
+Lillia              56%      48%      32%       8%
+Irelia              88%      68%      64%      32%
+Viktor              56%      52%      40%       8%
+LeBlanc             56%      44%      20%       4%
+Diana               88%      76%      48%      32%
+Kha'Zix             96%      72%      72%      20%
+Evelynn             92%      76%      60%      48%
+Riven               92%      84%      72%      48%
+Lucian              60%      56%      44%      20%

@@ -1,0 +1,447 @@
+x4 - OGN-001 / Blazing Scorcher
+x4 - OGN-002 / Brazen Buccaneer
+x7 - OGN-003 / Chemtech Enforcer
+x6 - OGN-004 / Cleave
+x4 - OGN-005 / Disintegrate
+x3 - OGN-006 / Flame Chompers
+x3 - OGN-008 / Get Excited!
+x5 - OGN-009 / Hextech Ray
+x5 - OGN-010 / Legion Rearguard
+x4 - OGN-011 / Magma Wurm
+x4 - OGN-012 / Noxus Hopeful
+x6 - OGN-013 / Pouty Poro
+x4 - OGN-014 / Sky Splitter
+x1 - OGN-015 / Captain Farron
+x2 - OGN-016 / Dangerous Duo
+x2 - OGN-017 / Iron Ballista
+x2 - OGN-018 / Noxus Saboteur
+x1 - OGN-019 / Raging Soul
+x2 - OGN-020 / Scrapyard Champion
+x3 - OGN-021 / Sun Disc
+x1 - OGN-022 / Thermo Beam
+x2 - OGN-023 / Unlicensed Armory
+x1 - OGN-024 / Void Seeker
+x1 - OGN-025 F / Blind Fury
+x1 - OGN-026 F / Brynhir Thundersong
+x1 - OGN-027 F / Darius, Trifarian
+x1 - OGN-028 F / Draven, Showboat
+x1 - OGN-029 F / Falling Star
+x1 - OGN-030 F / Jinx, Demolitionist
+x1 - OGN-031 F / Raging Firebrand
+x2 - OGN-032 F / Ravenborn Tome
+x1 - OGN-033 F / Shakedown
+x1 - OGN-034 F / Tryndamere, Barbarian
+x1 - OGN-035 F / Vayne, Hunter
+x1 - OGN-036 F / Vi, Destructive
+x1 - OGN-041 F / Volibear, Furious
+x4 - OGN-043 / Charm
+x6 - OGN-044 / Clockwork Keeper
+x4 - OGN-045 / Defy
+x7 - OGN-046 / En Garde
+x4 - OGN-047 / Find Your Center
+x7 - OGN-048 / Meditation
+x3 - OGN-049 / Playful Phantom
+x4 - OGN-050 / Rune Prison
+x4 - OGN-051 / Solari Shieldbearer
+x5 - OGN-052 / Stalwart Poro
+x4 - OGN-053 / Stand United
+x3 - OGN-054 / Sunlit Guardian
+x5 - OGN-055 / Wielder of Water
+x1 - OGN-056 / Adaptatron
+x2 - OGN-057 / Block
+x4 - OGN-058 / Discipline
+x4 - OGN-059 / Eclipse Herald
+x2 - OGN-060 / Mask of Foresight
+x2 - OGN-061 / Poro Herder
+x1 - OGN-062 / Reinforce
+x1 - OGN-063 / Spirit's Refuge
+x1 - OGN-064 / Wind Wall
+x2 - OGN-065 / Wizened Elder
+x1 - OGN-066 F / Ahri, Alluring
+x1 - OGN-067 F / Blitzcrank, Impassive
+x1 - OGN-068 F / Caitlyn, Patrolling
+x1 - OGN-069 F / Last Stand
+x1 - OGN-070 F / Mageseeker Warden
+x1 - OGN-071 F / Party Favors
+x1 - OGN-072 F / Solari Shrine
+x1 - OGN-073 F / Sona, Harmonious
+x1 - OGN-074 F / Taric, Protector
+x1 - OGN-075 F / Tasty Faefolk
+x1 - OGN-076 F / Yasuo, Remorseful
+x1 - OGN-077 F / Zhonya's Hourglass
+x2 - OGN-078 F / Lee Sin, Ascetic
+x1 - OGN-081 F / Seal of Focus
+x5 - OGN-083 / Consult the Past
+x7 - OGN-084 / Eager Apprentice
+x4 - OGN-085 / Falling Comet
+x4 - OGN-086 / Jeweled Colossus
+x5 - OGN-087 / Lecturing Yordle
+x5 - OGN-088 / Mega-Mech
+x6 - OGN-090 / Orb of Regret
+x4 - OGN-091 / Pit Crew
+x4 - OGN-092 / Riptide Rex
+x3 - OGN-093 / Smoke Screen
+x4 - OGN-094 / Sprite Call
+x5 - OGN-095 / Stupefy
+x7 - OGN-096 / Watchful Sentry
+x5 - OGN-097 / Blastcone Fae
+x2 - OGN-098 / Energy Conduit
+x2 - OGN-099 / Garbage Grabber
+x2 - OGN-100 / Gemcraft Seer
+x4 - OGN-101 / Mushroom Pouch
+x2 - OGN-102 / Portal Rescue
+x8 - OGN-103 / Ravenbloom Student
+x1 - OGN-104 / Retreat
+x3 - OGN-105 / Singularity
+x2 - OGN-106 / Sprite Mother
+x2 - OGN-107 F / Ava Achiever
+x2 - OGN-108 F / Convergent Mutation
+x1 - OGN-109 F / Dr. Mundo, Expert
+x1 - OGN-110 F / Ekko, Recurrent
+x1 - OGN-111 F / Heimerdinger, Inventor
+x1 - OGN-112 F / Kai'Sa, Evolutionary
+x1 - OGN-113 F / Malzahar, Fanatic
+x1 - OGN-114 F / Progress Day
+x1 - OGN-115 F / Promising Future
+x1 - OGN-116 F / Thousand-Tailed Watcher
+x1 - OGN-117 F / Viktor, Innovator
+x1 - OGN-118 F / Wraith of Echoes
+x1 - OGN-119 F / Ahri, Inquisitive
+x3 - OGN-121 F / Teemo, Strategist
+x1 - OGN-123 F / Unchecked Power
+x3 - OGN-124 / Arena Bar
+x4 - OGN-125 / Bilgewater Bully
+x4 - OGN-127 / Cannon Barrage
+x4 - OGN-128 / Challenge
+x5 - OGN-129 / Confront
+x4 - OGN-130 / Crackshot Corsair
+x4 - OGN-131 / Dune Drake
+x5 - OGN-132 / First Mate
+x7 - OGN-133 / Flurry of Blades
+x5 - OGN-134 / Mobilize
+x5 - OGN-135 / Pakaa Cub
+x5 - OGN-136 / Pit Rookie
+x4 - OGN-137 / Stormclaw Ursine
+x2 - OGN-138 / Catalyst of Aeons
+x2 - OGN-139 / Cithria of Cloudfield
+x2 - OGN-140 / Herald of Scales
+x2 - OGN-141 / Kinkou Monk
+x2 - OGN-142 / Mountain Drake
+x2 - OGN-143 / Pirate's Haven
+x1 - OGN-144 / Spoils of War
+x1 - OGN-145 / Unyielding Spirit
+x2 - OGN-146 / Wallop
+x2 - OGN-147 / Wildclaw Shaman
+x1 - OGN-148 F / Anivia, Primal
+x1 - OGN-149 F / Carnivorous Snapvine
+x1 - OGN-150 F / Kraken Hunter
+x1 - OGN-151 F / Lee Sin, Centered
+x2 - OGN-152 F / Mistfall
+x1 - OGN-153 F / Overt Operation
+x1 - OGN-154 F / Primal Strength
+x1 - OGN-155 F / Qiyana, Victorious
+x1 - OGN-156 F / Sabotage
+x1 - OGN-157 F / Udyr, Wildman
+x1 - OGN-158 F / Volibear, Imposing
+x1 - OGN-159 F / Warwick, Hunter
+x1 - OGN-162a F / Miss Fortune, Captain
+x1 - OGN-163 F / Seal of Strength
+x3 - OGN-165 / Cemetery Attendant
+x3 - OGN-167 / Ember Monk
+x7 - OGN-168 / Fight or Flight
+x7 - OGN-169 / Gust
+x5 - OGN-170 / Morbid Return
+x7 - OGN-171 / Mystic Poro
+x5 - OGN-172 / Rebuke
+x4 - OGN-173 / Ride the Wind
+x3 - OGN-174 / Sai Scout
+x4 - OGN-175 / Shipyard Skulker
+x4 - OGN-176 / Sneaky Deckhand
+x3 - OGN-177 / Stealthy Pursuer
+x5 - OGN-178 / Undercover Agent
+x2 - OGN-179 / Acceptable Losses
+x1 - OGN-180 / Fading Memories
+x2 - OGN-181 / Pack of Wonders
+x3 - OGN-182 / Scrapheap
+x2 - OGN-183 / Stacked Deck
+x2 - OGN-184 / The Syren
+x4 - OGN-185 / Traveling Merchant
+x1 - OGN-186 / Treasure Trove
+x1 - OGN-187 / Whirlwind
+x2 - OGN-188 / Zaunite Bouncer
+x1 - OGN-189 F / Kayn, Unleashed
+x1 - OGN-190 F / Kog'Maw, Caustic
+x1 - OGN-191 F / Maddened Marauder
+x1 - OGN-192 F / Mindsplitter
+x2 - OGN-193 F / Miss Fortune, Buccaneer
+x1 - OGN-194 F / Nocturne, Horrifying
+x1 - OGN-196 F / Soulgorger
+x1 - OGN-197 F / Teemo, Scout
+x1 - OGN-198 F / The Harrowing
+x2 - OGN-199 F / Tideturner
+x1 - OGN-200 F / Twisted Fate, Gambler
+x1 - OGN-205a F / Yasuo, Windrider
+x3 - OGN-206 / Back to Back
+x4 - OGN-207 / Call to Glory
+x4 - OGN-208 / Cruel Patron
+x4 - OGN-209 / Cull the Weak
+x5 - OGN-210 / Daring Poro
+x4 - OGN-211 / Faithful Manufactor
+x7 - OGN-212 / Forge of the Future
+x5 - OGN-213 / Hidden Blade
+x3 - OGN-215 / Petty Officer
+x6 - OGN-216 / Soaring Scout
+x6 - OGN-217 / Trifarian Gloryseeker
+x4 - OGN-218 / Vanguard Captain
+x4 - OGN-219 / Vanguard Sergeant
+x4 - OGN-220 / Facebreaker
+x1 - OGN-221 / Imperial Decree
+x2 - OGN-222 / Noxian Drummer
+x2 - OGN-223 / Peak Guardian
+x2 - OGN-224 / Salvage
+x2 - OGN-225 / Solari Chief
+x2 - OGN-226 / Spectral Matron
+x1 - OGN-227 / Symbol of the Solari
+x1 - OGN-228 / Vanguard Helm
+x4 - OGN-229 / Vengeance
+x2 - OGN-230 F / Albus Ferros
+x1 - OGN-231 F / Commander Ledros
+x1 - OGN-232 F / Fiora, Victorious
+x1 - OGN-233 F / Grand Strategem
+x1 - OGN-234 F / Harnessed Dragon
+x1 - OGN-235 F / Karma, Channeler
+x1 - OGN-236 F / Karthus, Eternal
+x1 - OGN-237 F / King's Edict
+x1 - OGN-238 F / Leona, Determined
+x1 - OGN-238a F / Leona, Determined
+x1 - OGN-239 F / Machine Evangel
+x1 - OGN-240 F / Sett, Kingpin
+x1 - OGN-241 F / Shen, Kinkou
+x1 - OGN-242 F / Baited Hook
+x1 - OGN-247 F / Kai'Sa, Daughter of the Void
+x1 - OGN-249 F / Volibear, Relentless Storm
+x1 - OGN-250 F / Stormbringer
+x1 - OGN-251 F / Jinx, Loose Cannon
+x1 - OGN-252 F / Super Mega Death Rocket!
+x1 - OGN-253 F / Darius, Hand of Noxus
+x1 - OGN-255 F / Ahri, Nine-Tailed Fox
+x1 - OGN-256 F / Fox-Fire
+x1 - OGN-257 F / Lee Sin, Blind Monk
+x1 - OGN-258 F / Dragon's Rage
+x1 - OGN-259 F / Yasuo, Unforgiven
+x1 - OGN-261 F / Leona, Radiant Dawn
+x1 - OGN-263 F / Teemo, Swift Scout
+x1 - OGN-265 F / Viktor, Herald of the Arcane
+x1 - OGN-267 F / Miss Fortune, Bounty Hunter
+x1 - OGN-269 F / Sett, The Boss
+x2 - OGN-275 / Altar to Unity
+x2 - OGN-276 / Aspirant's Climb
+x1 - OGN-277 / Back-Alley Bar
+x2 - OGN-278 / Bandle Tree
+x1 - OGN-279 / Fortified Position
+x3 - OGN-280 / Grove of the God-Willow
+x2 - OGN-281 / Hallowed Tomb
+x2 - OGN-282 / Monastery of Hirana
+x2 - OGN-283 / Navori Fighting Pit
+x2 - OGN-284 / Obelisk of Power
+x2 - OGN-285 / Reaver's Row
+x2 - OGN-286 / Reckoner's Arena
+x2 - OGN-287 / Sigil of the Storm
+x1 - OGN-288 / Startipped Peak
+x1 - OGN-289 / Targon's Peak
+x2 - OGN-290 / The Arena's Greatest
+x2 - OGN-291 / The Candlelit Sanctum
+x2 - OGN-292 / The Dreaming Tree
+x2 - OGN-293 / The Grand Plaza
+x1 - OGN-294 / Trifarian War Camp
+x3 - OGN-295 / Vilemaw's Lair
+x1 - OGN-296 / Void Gate
+x1 - OGN-297 / Windswept Hillock
+x2 - OGN-298 / Zaun Warrens
+x1 - OGN-302* F / Darius, Hand of Noxus
+x4 - RAD-001 / Amateur Demolitionist
+x2 - RAD-002 / Banner of Conquest
+x2 - RAD-003 / Bilgewater Tracker
+x2 - RAD-004 / Brawl
+x4 - RAD-005 / Lingering Animus
+x2 - RAD-006 / Scorched Earth
+x3 - RAD-007 / Rally for War
+x4 - RAD-008 / War Scout
+x1 - RAD-010 / Forbidden Technique
+x2 - RAD-012 / Runeblade Anvil
+x1 - RAD-014 / Shimmering Swimmer
+x2 - RAD-016 F / Coalesced Energy
+x1 - RAD-019 F / Firebrand Raider
+x1 - RAD-021 F / Ekko, Revolutionary
+x2 - RAD-022 F / Whirling Twirligig
+x4 - RAD-024 / Blossoming Dreamroot
+x3 - RAD-025 / Consult the Heavens
+x2 - RAD-026 / Entrenched Boar
+x5 - RAD-027 / Iridescent Avian
+x2 - RAD-028 / Ki Burst
+x1 - RAD-029 / Life from Stone
+x3 - RAD-030 / Sanctum Conservator
+x2 - RAD-031 / Stoic Ferryman
+x2 - RAD-033 / Command: Attack
+x3 - RAD-034 / Hunker Down
+x1 - RAD-035 / Invigorating Bloom
+x3 - RAD-037 / Watchful Curator
+x1 - RAD-038 F / Ahri, Confident
+x1 - RAD-040 F / Heartening Soul
+x1 - RAD-042 F / Orianna, Exquisite
+x1 - RAD-043 F / Riven, Broken Blade
+x1 - RAD-045a F / K'Sante, Dauntless
+x5 - RAD-047 / Fanfare
+x3 - RAD-049 / Industrious Mechsmith
+x2 - RAD-050 / Mysterious Chronomancer
+x4 - RAD-051 / Parallel Convergence
+x3 - RAD-052 / Resource Extractor
+x4 - RAD-053 / Strigian Oracle
+x1 - RAD-054 / Trinket Peddler
+x3 - RAD-056 / Improvised Projectile
+x2 - RAD-058 / Riptide Mage
+x1 - RAD-059 / Supernova
+x2 - RAD-060 / The Empyrean
+x1 - RAD-061 F / Ekko, Ingenious
+x3 - RAD-063 F / Kai'Sa, Rebel
+x1 - RAD-064 F / Scrutinizing Scope
+x1 - RAD-065 F / Seraphine, Inspiring
+x1 - RAD-066 F / Spirit of the Forge
+x4 - RAD-070 / Hold'Em
+x2 - RAD-071 / Nazuman Ntofo
+x3 - RAD-072 / Overloaded Traveler
+x3 - RAD-073 / Pillaged Armory
+x4 - RAD-074 / Raving Witness
+x1 - RAD-075 / Skystirke Squadron
+x4 - RAD-076 / Sneaky Zeebles
+x1 - RAD-078 / Armored Tusker
+x1 - RAD-079 / Avalanche
+x3 - RAD-080 / Bloodscent Swarm
+x2 - RAD-083 / Stalwart Goatherd
+x2 - RAD-085 F / Graves, Blasting Through
+x1 - RAD-086 F / K'Sante, Couragious
+x1 - RAD-087 F / Portable Portal
+x1 - RAD-092 F / Seraphic Wyvern
+x3 - RAD-093 / Disposal Expert
+x4 - RAD-094 / Explosimian
+x1 - RAD-095 / Momentary Companion
+x4 - RAD-096 / Satchel Charge
+x1 - RAD-097 / Siren of the Shallows
+x1 - RAD-098 / Siren's Song
+x4 - RAD-099 / Suave Negotiator
+x1 - RAD-100 / The Waters' Wage
+x2 - RAD-102 / Demon Shade
+x1 - RAD-103 / Gutter Guardian
+x1 - RAD-104 / Pitiless Stalker
+x2 - RAD-105 / Reckless Innovator
+x2 - RAD-108 F / Bushwhack Trap
+x2 - RAD-111 F / Mechanical Bandit
+x1 - RAD-112 F / Ziggs, Explosive
+x5 - RAD-116 / Concert Poster
+x1 - RAD-117 / For Demacia!
+x3 - RAD-118 / Herald of the Emperor
+x3 - RAD-119 / Hunting Dog
+x6 - RAD-120 / Meticulous Restorationist
+x2 - RAD-121 / One-Two Punch
+x3 - RAD-122 / Party Crasher
+x3 - RAD-123 / Protector's Shield
+x1 - RAD-124 / Burn Away
+x3 - RAD-126 / Mournful Spirit
+x2 - RAD-128 / Steadfast Outrider
+x5 - RAD-129 / Trifarian Captain
+x1 - RAD-133 F / Jarvan IV, Royal Heir
+x2 - RAD-134 F / Raucous Anthem
+x1 - RAD-135 F / Remember the Fallen
+x1 - RAD-136 F / Dockside Lock-Up
+x2 - RAD-141 F / Ziggs, Hexplosive Expert
+x1 - RAD-143 F / Mordekaiser, Iron Revenant
+x1 - RAD-145 F / Orianna, Lady of Clockwork
+x1 - RAD-147 F / K'Sante, Pride of Nazumah
+x1 - RAD-149 F / Riven, The Exile
+x2 - RAD-151 F / Seraphine, Starry-Eyed Songstress
+x1 - RAD-155 F / Jarvan IV, Exemplar of Demacia
+x1 - RAD-157 / Bandle Scouts' Academy
+x3 - RAD-158 / Black Market
+x2 - RAD-160 / Cosmic Vista
+x2 - RAD-162 / Firelights' Hideout
+x2 - RAD-164 / Packed Amphitheater
+x1 - RAD-166 / Ruined Monastery
+x1 - RAD-167 F / Neeko, Blending In
+x3 - SFD-070 / Wages of Pain
+x1 - SFD-082 F / Ezreal, Dashing
+x1 - SFD-138 / Windsinger
+x2 - SFD-147 F / Downwell
+x1 - SFD-212 / Minefield
+x1 - UNL-002 / Inferna
+x1 - UNL-003 / Mischievous Marai
+x1 - UNL-004 / Prepared Neophyte
+x1 - UNL-006 / Sharkling
+x1 - UNL-007 / Smite
+x2 - UNL-008 / Towering Pairofant
+x1 - UNL-009 / Upstage Comedy
+x1 - UNL-016 / Scorchclaw
+x1 - UNL-017 / Square Up
+x1 - UNL-024 F / Rengar, Unseen
+x1 - UNL-031 / Combat Experience
+x1 - UNL-032 / Double Trouble
+x1 - UNL-033 / Frisky Hunter
+x1 - UNL-034 / Herald of Spring
+x2 - UNL-035 / Monch
+x1 - UNL-036 / Mutated Mouser
+x1 - UNL-038 / Skyward Strike
+x2 - UNL-039 / Soul Sword
+x1 - UNL-040 / Wuju Apprentice
+x1 - UNL-043 / Enthusiastic Promoter
+x1 - UNL-046 / Friendship
+x2 - UNL-047 / Mosstomper
+x1 - UNL-048 / Trevor Snoozebottom
+x1 - UNL-054 F / Tricksy Tentacles
+x1 - UNL-055 F / Vex, Mocking
+x1 - UNL-062 / Dramatic Visionary
+x1 - UNL-063 / Eclipse
+x2 - UNL-064 / Fate Weaver
+x1 - UNL-066 / Moonlight Affliction
+x1 - UNL-069 / Sprite Burst
+x1 - UNL-072 / Crescent Strike
+x1 - UNL-076 / Petal Pixie
+x1 - UNL-084 F / Sprite Queen
+x2 - UNL-091 / Concentrate
+x1 - UNL-092 / Demacian Diplomat
+x1 - UNL-093 / Dragonsoul Sage
+x1 - UNL-094 / Gemhand Hunter
+x1 - UNL-095 / Grim Resolve
+x2 - UNL-099 / Towering Combatant
+x1 - UNL-100 / Voracious Gromp
+x1 - UNL-103 / Disposal Order
+x2 - UNL-107 / Stare Down
+x1 - UNL-108 / Wily Newtfish
+x1 - UNL-113 F / Master Yi, Tempered
+x1 - UNL-114 F / Nidalee, Cat Form
+x1 - UNL-122 / Crescent Guardian
+x1 - UNL-123 / Evershade Stalker
+x1 - UNL-124 / Isolate
+x1 - UNL-127 / Mister Root
+x2 - UNL-128 / Star-Crossed
+x1 - UNL-129 / Vicious Snapjaws
+x1 - UNL-130 / Walking Roost
+x1 - UNL-136 / Scryer's Bloom
+x1 - UNL-137 / Sinister Poro
+x1 - UNL-144 F / Maduli the Gatekeeper
+x1 - UNL-151 / Bandle Soldier
+x1 - UNL-156 / Loyal Poro
+x2 - UNL-157 / Scrutinizing Sergeant
+x1 - UNL-158 / Shepherd's Heirloom
+x1 - UNL-159 / Soul Harvest
+x1 - UNL-166 / Stalking Wolf
+x1 - UNL-170 F / Atakhan
+x1 - UNL-191 F / Master Yi, Wuju Master
+x2 - UNL-193 F / Vex, Gloomist
+x1 - UNL-196 F / Daisy!
+x1 - UNL-199 F / LeBlanc, Deceiver
+x1 - UNL-205 / Abandoned Hall
+x1 - UNL-207 / Amateur Recital
+x1 - UNL-208 / Black Flame Altar
+x1 - UNL-209 / Dusk Rose Lab
+x1 - UNL-213 / Gardens of Becoming
+x1 - UNL-216 / The Academy
+x1 - VEN-113 F / Kennen, Storm of Shuriken

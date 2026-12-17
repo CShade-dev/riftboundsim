@@ -1,0 +1,173 @@
+# Design
+
+The app follows the official Riftbound look, worked through the design method the user supplied
+(subject first, one accent with one job, separate display and reading type, one light, measured contrast).
+Tokens live at the top of `crates/desktop/src/draw.rs`; change them there, not inline.
+
+## Art direction
+League client shell, Riot-flat content. The outer structure borrows the League client's hextech
+skeuomorphism (gold-framed panels, corner pieces, a medallion, a faint hex lattice); everything inside
+the frames is flat, square-cut and high-contrast, the way Riot's own brand work is.
+- **Ground:** near-black navy (`BG0` #010A13) with a cool light from above, a faint gold hex lattice and a
+  vignette (`background()` in app.rs). No motion.
+- **Metal:** hextech gold (`GOLD` #C8AA6E, shadowed `GOLD_DK` #785A28) for rims, frames and ornament.
+  `frame()` is the client shell (doubled gold frame + `filigree()` corner pieces): menu deck panels,
+  modals. `panel()` is the plain surface: flat navy, dark-gold hairline, lit top edge, corners capped at 3px.
+  `divider()` is the gold rule with a centre diamond (under the title).
+- **Flat inside.** Buttons, rows, inputs, counters and badges are single flat fills (`button_look`,
+  `row_box`, `field`, `tile`, `badge`). No gradients on controls. Square corners (2px).
+- **Buttons:** one look per job (`button_look` in draw.rs), Title Case Inter Tight SemiBold labels:
+  `accent()` the next action (flat orange); `slate()` other actions (dark fill, dark-gold rim, gold on hover);
+  `ghost()` small frequent things (copy a code, art settings, refresh: label only, a faint fill and underline
+  on hover); `option()` an unchosen option in a set (hairline chip, muted label); `selected()` the chosen one
+  (lit chip, gold rim, pale-gold label, gold underline); `red()` destroys or leaves. Labels written in
+  capitals are converted to Title Case (`btn_case`, acronyms and "Bo3" kept).
+- **One accent, one job.** Flat Riftbound orange (`#FF9632`, lifted from the brand #FF6900 so the dark label
+  passes contrast) for the next action only: Play vs AI, End turn / Pass, Play, Confirm, Save, Import.
+- **Colour comes from the cards.** Domain colours appear on cards, rune pips and domain dots, not on chrome.
+- **Players:** teal (`ME` #0AC8B9, the client's magic colour) for you, coral for the opponent, used for tags,
+  unit rims, battlefield control edges and chain-item bars.
+
+## Type
+- **Display and UI:** Inter Tight (SIL OFL, `assets/fonts/OFL-InterTight.txt`; static Bold and SemiBold cut
+  from the variable font with fontTools). Bold (`display()`, `title()`) for the title, legend, deck and
+  battlefield names, section heads (`heading()`: uppercase, spaced); SemiBold (`ui_font()`) for button
+  labels and small tracked labels (`label()`). Helvetica-like, tighter and more contemporary than Inter.
+- **Reading:** Inter Medium (`body()`), Inter Bold (`bold()`, `figure()` for numbers).
+- Paragraphs that would end on a lone word are set with `balanced()` (even line lengths).
+
+## Screens
+- **Play (the old main menu):** the matchup is the subject. Each side shows its legend and chosen champion at the largest size
+  the window allows, with the legend name, domains, status and deck underneath. Setup is one strip
+  (Opponent: fixed deck / meta cycle · AI difficulty · who goes first · format), then one line saying what Play
+  will do and the orange Play button. The other sections moved to the bar, so the row of seven equal buttons is gone.
+  Notices (toasts) now show on the menu and library too; before, they were only drawn in a game, so
+  messages like "meta cycle is locked" never appeared.
+- **Deck library:** your decks, then starters, then the 20 meta decks, each under a label. At narrow widths the
+  deck header stacks under its cards and the action buttons wrap.
+- **Board:** game events moved out of the middle of the battlefields into a "Recent" feed in the right rail,
+  above the main button. Battlefields are square gold-framed panels with corner pieces, a teal (yours) or coral (theirs) edge when controlled, and Inter Tight names; zones are labelled quietly.
+
+## Checked at
+1480 x 920 and the minimum window, 1120 x 740 (`docs/screenshots`). Captures: `Xvfb` + `import`
+(see CLAUDE.md); `RB_NO_ART=1`, since this workspace can't fetch the card scans.
+
+## Contrast
+`python3 -I tools/contrast.py` computes WCAG 2 ratios and APCA Lc (APCA-W3 0.0.98G-4g constants) from the
+token values, compositing alpha the way egui paints it. Targets: body text WCAG 4.5:1 and Lc 75; content
+text and UI labels 4.5:1 and Lc 60; display type 3:1 and Lc 45; deliberately muted text (disabled buttons,
+legends already met this round) Lc 30, as spot reading. The two instruments are reported separately; an APCA
+pass is not a WCAG 2 conformance claim.
+
+```
+pairing                                                       px   WCAG2  APCA Lc  need          result
+Body text (TXT) on page ground                                13   16.18     94.6  4.5:1 / Lc75   pass
+Body text on panel (lightest point)                           13   12.43     91.5  4.5:1 / Lc75   pass
+Secondary text (DIM) on page ground                           12   10.38     67.2  4.5:1 / Lc60   pass
+Secondary text (DIM) on panel top                             12    7.98     64.1  4.5:1 / Lc60   pass
+Secondary text (DIM) on setup strip                           12    7.98     64.1  4.5:1 / Lc60   pass
+Recent-feed text on feed row                                  13   13.84     92.9  4.5:1 / Lc75   pass
+Display headings GOLD2 on ground                              28   13.87     84.3  3.0:1 / Lc45   pass
+Deck name GOLD2 on panel                                      28   10.66     81.2  3.0:1 / Lc45   pass
+Button label TXT on slate (top)                               15   10.44     88.7  4.5:1 / Lc60   pass
+Selected label GOLD2 on selected (top)                        15    7.76     75.6  4.5:1 / Lc60   pass
+Accent label on orange (top, lightest)                        16   11.31     70.6  4.5:1 / Lc60   pass
+Accent label on orange (bottom, darkest)                      16    9.13     60.4  4.5:1 / Lc60   pass
+Disabled label (DIM 75%) on disabled                          15    5.07     43.5      — / Lc30   pass
+YOU label (ME) on panel                                       11    8.30     66.6  4.5:1 / Lc60   pass
+OPPONENT label (OPP) on panel                                 11    7.54     61.3  4.5:1 / Lc60   pass
+PLAYABLE label (OK) on panel                                10.5    9.76     68.0  4.5:1 / Lc60   pass
+TO SCRIPT label (WARN) on panel                             10.5   10.57     72.4  4.5:1 / Lc60   pass
+Zone label (ME 75% + TXT) on zone                             10   10.02     72.9  4.5:1 / Lc60   pass
+Zone label (OPP 75% + TXT) on zone                            10    9.38     69.1  4.5:1 / Lc60   pass
+Group label DIM on rail                                       10    9.43     66.2  4.5:1 / Lc60   pass
+Chain label GOLD2 on rail                                     10   12.59     83.3  4.5:1 / Lc60   pass
+Card rules text on rules box (darkest box over BG0)           10   15.41     90.1  4.5:1 / Lc75   pass
+Meta chip text on chip                                       9.5    6.46     67.4  4.5:1 / Lc60   pass
+Met-this-round legend (dimmed on purpose)                   13.5    4.70     39.6      — / Lc30   pass
+Warn line on ground                                           13   11.53     73.2  4.5:1 / Lc60   pass
+
+failing: none
+```
+
+Spot checks on rendered pixels (taken from the screenshots, most common pixel vs. the most distant one):
+Play vs AI label 9.86:1 / Lc 64.0 · Deck Library label 11.47:1 / Lc 90.3 · setup sub-text 9.33:1 / Lc 66.1 ·
+selected option 8.84:1 / Lc 78.2 · opponent tag 8.72:1 / Lc 63.2 · Recent feed 13.99:1 / Lc 93.0 ·
+zone label 10.18:1 / Lc 70.1 · library group label 7.98:1 / Lc 64.1.
+
+### Not measured yet
+- Text on the hand-drawn card faces at their smallest scale (type line, rules text under 8 px on board units
+  and in the deck grid). These sit on domain-coloured gradients that vary per card; the rules box is dark
+  enough everywhere (measured on the darkest case above), the type line over light domains (Order, Body) is not.
+- Anything over real card scans, which this workspace can't download.
+- Colour-vision: player identity also uses position and text tags, domains also use names; not tested with a
+  simulator.
+
+## The client shell (Dec 13, 2026)
+The menus were reworked as one client, following *Universal Principles of Design* (Lidwell, Holden, Butler).
+The process was the book's: an audit of every menu screen against the principles, a short list of rules,
+the shared pieces built once (`app/shell.rs`, the button styles in `draw.rs`), every screen moved onto them,
+then each screen checked at 1480 x 920 and 1120 x 740.
+
+What the audit found, and the rule each finding became:
+- **Wayfinding, consistency.** Every screen was an island with its own Back button. Now a section bar sits on
+  every menu screen (`draw_nav`): Play, Decks, Sealed League, Theorycraft, Replays, Stats, Play a Friend, in a
+  fixed order, the current one lit with a gold underline. Screens inside a section name their parent before
+  the title ("Deck Library ›"), which is also the way back (Esc too). A game, a replay, a match's setup and
+  a connected friend's lobby keep the whole window, with their own Leave/Back.
+- **Hick's law, hierarchy.** The menu ended in seven equal buttons; the deck library had eight equal actions
+  and four more in its header. Now the bar carries navigation, each screen has one orange button, and the
+  rest is graded secondary / text buttons. Deck actions are grouped by proximity: use it (for you, for the AI),
+  edit, then the copies as quiet text buttons kept together when the row wraps.
+- **Signal-to-noise, highlighting.** Capitals on every button and gold corner trim on every panel. Now button
+  labels are Title Case (spaced capitals stay for the small section labels, where they work as labels), and
+  the corner trim (`frame()`) is kept for the hero panels only: the matchup on Play, the new-run card in the
+  league. Everything else is the plain `panel()`.
+- **Alignment, grid.** Headers, tabs and panels didn't share edges. Now pages use one outer margin (24) and
+  one gutter (16) (`MARGIN`, `GUTTER`), the page title sits on the content's left edge, and page actions sit
+  on the title row's right, centred on it. The header row is 64 px, 52 px in a short window.
+- **Entry points.** Stats, Replays and Play a Friend opened on big empty frames. Empty pages now say what will
+  appear there and offer the way to fill it (`empty_state`: "Go to Play"), filters only show once there's
+  something to filter, and Play a Friend explains the three steps of a game with a friend under Host and Join.
+- **Mapping, constraints.** Option sets (difficulty, format, filters, tuning time) are chips that show the
+  choice in place; tabs inside a page (Theorycraft's steps) are text tabs on a hairline (`page_tabs`).
+
+The in-game board wasn't part of this pass. Its buttons use the same `button_look`, so they pick up the Title
+Case labels and the new rims, but the board's layout is unchanged.
+
+## iPhone (Dec 13, 2026)
+
+Designed around a 6.1–6.3 inch iPhone (393×852 and 402×874 points), checked down to 375×667 and up to 440×956, upright and sideways.
+
+- **Same parts, one column.** Each screen keeps its desktop content and buttons, re-laid in one column upright or two sideways. Nothing is phone-only except the shell: the tab bar (upright) or rail (sideways), the page header with a back chevron, and the one pinned action at the foot of a page (the orange button sits where the thumb is).
+- **Sections.** Upright, five tabs: Decks, Puzzles, Play (raised, in the middle), League and More (Replays, Theorycraft, Stats, Play a Friend, sound, card art). Sideways, all eight in a rail with sound at its foot. The live dots (today's puzzle, a league run, a Theorycraft run) are the same as on the bar.
+- **Touch targets** are at least 34 points tall (most are 40–46), and a tap that misses lands on the nearest target within 12 points. The volume control is the desktop's five bars, spread 20 points apart so each is its own target, next to a 40-point mute. `layout_audit` checks every screen for targets that overlap, are under 30 points or leave the safe area. Hover can't exist, so everything hover did has a tap or a hold: a long press reads a card, the − on a card takes a copy out (the desktop's right-click), and help that lived in tips is written out where it matters (table rules, how the meta ranks).
+- **Safe areas.** Content stays inside the notch or Dynamic Island and the home bar (egui's safe-area insets on iOS, `RB_SAFE` on desktop).
+- **The board.** Upright: the opponent's strip on top, battlefields stacked in the middle, your base, your bar with the main button, and the hand fanned at the bottom; the log, rules, chat and Concede in a drawer behind ☰. Sideways: battlefields side by side, with a control column on the right. Prompts fill the screen with their buttons in one row at the bottom.
+- **Text.** Body stays at 12–14.5 points; page titles 20–21; the big numbers (record, win rate) 40.
+
+## iPhone as a game (Dec 16, 2026)
+
+The phone dropped the desktop client's look for a mobile card game's, taking cues from Hearthstone, MTG Arena and Pokémon TCG Live while keeping Riftbound's navy and gold, pushed warmer. The desktop is unchanged: everything here is behind `draw::set_game_style`, which is on only when the window is phone-shaped, so the same `button_look`, `panel`, `row_box`, `tile`, `field` and `badge` calls draw either look.
+
+- **Pieces.** Buttons are chunky and beveled, sitting on a darker lip they sink into when pressed (the press shows under the finger, before the tap lands). Panels, rows and tiles are rounded with a gradient and a gold edge. Round gold-rimmed **medallions** carry icons, the back button and the board's ☰. Empty card slots are dashed.
+- **Ground.** A deep navy with a warm pool of light at the top, and new screens fade in over about a quarter second instead of cutting.
+- **Shell.** Upright, the tab bar is Decks, Puzzles, **Play**, League, More, with Play raised in the middle as a gold medallion (the lobby button). Sideways, the same medallion heads the rail. Page titles are a display face over a fading gold rule with a diamond; More is a sheet from the bottom with tiles.
+- **Home (Play).** The matchup as two big legend cards facing off over a VS medallion, each with a name plate; tap a card to change that deck. The four match settings (opponent, AI, who goes first, format) are chips; each opens a picker sheet with every choice described. A big glowing Play button, then tiles into today's puzzle (its difficulty and goal, or "Solved today") and the Sealed League (the run's record). The top bar carries the wordmark, the puzzle streak (a flame) and a league run's record. Sideways: the matchup on the left, the rest on the right.
+- **The board.** A playmat with a faint rune circle under the battlefields. The opponent's bar: portrait, name, icon counts (hand, ready/total runes, deck), and a score gem: the points in a gold-rimmed disc inside a ring of one segment per point needed. Your bar: portrait, score gem, runes, counts (or what you're waiting on, when it's not your turn), and the main button. Battlefields are framed with gold corner brackets and a pill across the middle with the name and who holds it; bases are lanes tinted by owner. The hand is about a fifth bigger upright; sideways the cards peek up from the bottom edge, bigger, and the one you touch rises all the way. "YOUR TURN" springs in as a gold-ruled band. Upright, the hint line moved into your bar so it never covers a unit.
+- **Decks.** The library is a grid of deck boxes (two across upright, three or four sideways): the legend's art across the top (the domains' colours and the champion's name until art is on), the domain gems and YOU / AI / meta rank on the art, and a plate with the name, the legend and whether it plays. The builder has a deck bar along the foot: a ring filling toward 40 cards, the energy curve, and a button over to the deck.
+- **Haptics.** A light tap on buttons, a medium one when a card is played, a heavy one for combat, conquering and deaths, a selection tick on your turn and on rare reveals, a success buzz for a win and a warning buzz for a loss or an error. They follow the sound effects, so they come with the same events, and they still play when the sound is muted.
+
+## XP (Dec 17, 2026)
+
+XP gets its own colour, a jungle jade (96, 214, 160), so it never reads as points (gold), your side (teal-blue) or a warning. Its mark is a small hexagon, filled when there's some XP. On desktop it's a pill after the player's name ("2 XP"); on the phone it's the second count in a HUD row (hand, XP, runes, deck), placed where it can't be squeezed out. It only appears for a player whose cards use XP (or who has some), so other decks see no new clutter. Abilities that spend XP end their button label with the cost ("Buff me · 2 XP"). The Updates panel uses the standard panel and buttons.
+
+## Puzzles (Dec 13, 2026)
+
+- **Its own section,** second on the bar after Play, because it's something you come back to each day. A gold dot means today's puzzle is waiting.
+- **The page** answers "what's today's, and how am I doing?" first: today's card (level, goal, the opponent, Play) on the left, then the streak tiles, then Endless. The calendar sits below with the week's schedule beside it, so the weekday pattern (easy at the start of the week, harder at the end) can be learned at a glance. Marks on the calendar are shapes as well as colours: a tick (solved), an eye (solution shown), a dot (tried), so they read without colour.
+- **In a puzzle** the board is the normal one, so nothing has to be relearned. The goal gets its own strip above the battlefields instead of floating over them (an early version covered the units). Restart and Show Solution sit in the strip, away from End Turn. On a sideways phone the strip goes in the control column. Their hand, when it's face up, is a button that opens it over the board.
+- **Results** are a card over the board in the usual game-over style: Solved (with the tries), Not This Time (Try Again, Show Solution) and That's the Line after a shown solution. Wording says what happened and what's next, never blame.
+- **Show Solution** plays the line one step every 0.8 s with "step k of n" in the strip and Stop beside it, so you can follow it instead of reading a list of moves.
+- **Difficulty** is one word (Easy, Medium, Hard) with the same three colours everywhere: the day card, the calendar legend, Endless and the in-game strip.
+
