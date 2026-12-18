@@ -12,19 +12,45 @@ fn main() {
     };
     let mut bad = 0;
     for (label, text) in items {
-        let im = match decks::import(&text) { Ok(im) => im, Err(e) => { println!("{label}: DECODE FAIL {e}"); bad += 1; continue } };
+        let im = match decks::import(&text) {
+            Ok(im) => im,
+            Err(e) => {
+                println!("{label}: DECODE FAIL {e}");
+                bad += 1;
+                continue;
+            }
+        };
         let d = &im.deck;
         let errs: Vec<_> = d.validate().into_iter().filter(|i| i.error).collect();
         let bans = d.banned();
-        if !errs.is_empty() || !bans.is_empty() || !im.problems.is_empty() { bad += 1; }
-        println!("{label} | {} | main {} runes {} bfs {} | unscripted {}{}", d.title(), d.main_count(), d.rune_count(), d.bfs.len(), d.unscripted().len(),
-            if errs.is_empty() && bans.is_empty() && im.problems.is_empty() { "  OK" } else { "  FAIL" });
-        for p in &im.problems { println!("   PROBLEM {p}"); }
-        for i in errs { println!("   ERROR {}", i.msg); }
-        for (i, since) in bans { println!("   BANNED {} (since {since})", cat.get(i).full); }
+        if !errs.is_empty() || !bans.is_empty() || !im.problems.is_empty() {
+            bad += 1;
+        }
+        println!(
+            "{label} | {} | main {} runes {} bfs {} | unscripted {}{}",
+            d.title(),
+            d.main_count(),
+            d.rune_count(),
+            d.bfs.len(),
+            d.unscripted().len(),
+            if errs.is_empty() && bans.is_empty() && im.problems.is_empty() { "  OK" } else { "  FAIL" }
+        );
+        for p in &im.problems {
+            println!("   PROBLEM {p}");
+        }
+        for i in errs {
+            println!("   ERROR {}", i.msg);
+        }
+        for (i, since) in bans {
+            println!("   BANNED {} (since {since})", cat.get(i).full);
+        }
         if std::env::var("LIST").is_ok() {
             let s: Vec<String> = d.main.iter().map(|(i, n)| format!("{n}x {}", cat.get(*i).full)).collect();
-            println!("   champion {} | bfs {}", d.champion.map(|c| cat.get(c).full.clone()).unwrap_or_default(), d.bfs.iter().map(|b| cat.get(*b).full.clone()).collect::<Vec<_>>().join(", "));
+            println!(
+                "   champion {} | bfs {}",
+                d.champion.map(|c| cat.get(c).full.clone()).unwrap_or_default(),
+                d.bfs.iter().map(|b| cat.get(*b).full.clone()).collect::<Vec<_>>().join(", ")
+            );
             println!("   {}", s.join(", "));
         }
     }

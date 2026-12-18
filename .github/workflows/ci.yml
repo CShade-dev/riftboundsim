@@ -1,0 +1,33 @@
+# Pushes to main and every pull request: formatting, lints (warnings fail the build) and the
+# whole test suite.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # v6: this repository uses SHA-256 object IDs, which older checkouts can't fetch
+      - uses: actions/checkout@v6
+      # pinned: each Rust release adds lints, so a new one could fail the build with no code
+      # change; move this forward on purpose (and fix what the new clippy finds)
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+          components: rustfmt, clippy
+      - name: System libraries for audio and windows
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Lints
+        run: cargo clippy --release --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --release --workspace

@@ -1,0 +1,5 @@
+Sound effects: Kenney (www.kenney.nl), Creative Commons Zero (CC0 1.0 Universal).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+From the packs Casino Audio, Impact Sounds, Interface Sounds, RPG Audio and Music Jingles.
+Layered, trimmed and normalized by tools/build_sounds.sh. Attribution isn't required; thank you, Kenney.

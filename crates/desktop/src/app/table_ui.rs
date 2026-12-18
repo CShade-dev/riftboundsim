@@ -3,16 +3,20 @@
 //! each friend sits where the host put them). 2v2 seats alternate teams: you and seat 3 against
 //! seats 2 and 4.
 
-use super::*;
-use rb_engine::game::Mode;
-use rb_engine::catalog::catalog;
 use super::decks_ui::{chip, clip_text, dots, status};
+use super::*;
+use rb_engine::catalog::catalog;
 use rb_engine::decks::Deck;
+use rb_engine::game::Mode;
 use rb_engine::replay::Replay;
 
 /// Who sits in a seat.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Who { You, Ai, Friend { name: String, ready: bool, connected: bool } }
+pub(super) enum Who {
+    You,
+    Ai,
+    Friend { name: String, ready: bool, connected: bool },
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct Seat {
@@ -44,52 +48,91 @@ pub(super) const ALLY: Color32 = Color32::from_rgb(120, 222, 140);
 
 /// The colour for seat `pi` as seen from `you`.
 pub(super) fn seat_col(g: &Game, you: usize, pi: usize) -> Color32 {
-    if pi == you { ME } else if g.mode == Mode::Duo && g.same_team(pi, you) { ALLY } else { SEAT_COLS[(pi + 4 - you) % 4] }
+    if pi == you {
+        ME
+    } else if g.mode == Mode::Duo && g.same_team(pi, you) {
+        ALLY
+    } else {
+        SEAT_COLS[(pi + 4 - you) % 4]
+    }
 }
 
 /// A short name for an AI seat: its legend's champion ("Jinx"), numbered if two share it.
 pub(super) fn ai_name(legend: Option<Cid>, taken: &[String]) -> String {
-    let base = legend.map(|l| def(l).name.split(',').next().unwrap_or("AI").trim().to_string()).unwrap_or_else(|| "AI".into());
-    if !taken.contains(&base) { return base; }
+    let base =
+        legend.map(|l| def(l).name.split(',').next().unwrap_or("AI").trim().to_string()).unwrap_or_else(|| "AI".into());
+    if !taken.contains(&base) {
+        return base;
+    }
     (2..).map(|k| format!("{base} {k}")).find(|n| !taken.contains(n)).unwrap()
 }
 
 impl Table {
     pub fn new(mode: Mode, library: &[LibDeck], yours: usize, seed: u64) -> Table {
-        let mut t = Table { mode, seats: vec![], first: 0, playing: false, concede_armed: false, thinking: None, net: None };
+        let mut t =
+            Table { mode, seats: vec![], first: 0, playing: false, concede_armed: false, thinking: None, net: None };
         t.set_mode(mode, library, yours, seed);
         t
     }
     /// Change the mode: seats are added or dropped; new AI seats get random decks.
     pub fn set_mode(&mut self, mode: Mode, library: &[LibDeck], yours: usize, seed: u64) {
         self.mode = mode;
-        if self.seats.is_empty() { self.seats.push(Seat { who: Who::You, lib: yours, deck: None, level: ai::Level::Normal }); }
+        if self.seats.is_empty() {
+            self.seats.push(Seat { who: Who::You, lib: yours, deck: None, level: ai::Level::Normal });
+        }
         let level = self.seats.get(1).map_or(ai::Level::Normal, |s| s.level);
-        while self.seats.len() < mode.players() { self.seats.push(Seat { who: Who::Ai, lib: 0, deck: None, level }); }
+        while self.seats.len() < mode.players() {
+            self.seats.push(Seat { who: Who::Ai, lib: 0, deck: None, level });
+        }
         self.seats.truncate(mode.players());
         self.reroll(library, seed, false);
     }
     /// Random meta or top decks for the AI seats (all of them, or only the ones that break the table's rules).
     pub fn reroll(&mut self, library: &[LibDeck], seed: u64, all: bool) {
-        let pool: Vec<usize> = (0..library.len()).filter(|&i| (library[i].meta.is_some() || library[i].top.is_some()) && library[i].playable.is_ok()).collect();
-        if pool.is_empty() { return; }
+        let pool: Vec<usize> = (0..library.len())
+            .filter(|&i| (library[i].meta.is_some() || library[i].top.is_some()) && library[i].playable.is_ok())
+            .collect();
+        if pool.is_empty() {
+            return;
+        }
         let mut r = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        let mut next = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % n as u64) as usize };
+        let mut next = |n: usize| {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            (r % n as u64) as usize
+        };
         for i in 0..self.seats.len() {
-            if self.seats[i].who != Who::Ai { continue; }
-            if !all && library.get(self.seats[i].lib).map_or(false, |d| d.playable.is_ok() && (d.meta.is_some() || d.top.is_some())) && self.issues(library).iter().all(|x| x.0 != i) { continue; }
+            if self.seats[i].who != Who::Ai {
+                continue;
+            }
+            if !all
+                && library
+                    .get(self.seats[i].lib)
+                    .is_some_and(|d| d.playable.is_ok() && (d.meta.is_some() || d.top.is_some()))
+                && self.issues(library).iter().all(|x| x.0 != i)
+            {
+                continue;
+            }
             for _ in 0..40 {
                 self.seats[i].lib = pool[next(pool.len())];
                 // a different legend from everyone else, and legal at this table
-                let taken = (0..self.seats.len()).filter(|&j| j != i).any(|j| self.deck(j, library).and_then(|d| d.legend) == library[self.seats[i].lib].deck.legend);
-                if !taken && self.issues(library).iter().all(|x| x.0 != i) { break; }
+                let taken = (0..self.seats.len())
+                    .filter(|&j| j != i)
+                    .any(|j| self.deck(j, library).and_then(|d| d.legend) == library[self.seats[i].lib].deck.legend);
+                if !taken && self.issues(library).iter().all(|x| x.0 != i) {
+                    break;
+                }
             }
         }
     }
     /// The deck at a seat.
     pub fn deck<'a>(&'a self, i: usize, library: &'a [LibDeck]) -> Option<&'a Deck> {
         let s = self.seats.get(i)?;
-        match &s.who { Who::Friend { .. } => s.deck.as_ref(), _ => library.get(s.lib).map(|d| &d.deck) }
+        match &s.who {
+            Who::Friend { .. } => s.deck.as_ref(),
+            _ => library.get(s.lib).map(|d| &d.deck),
+        }
     }
     /// Names in seat order: "You", friends by name, AIs by champion.
     pub fn names(&self, library: &[LibDeck], you: usize) -> Vec<String> {
@@ -116,50 +159,102 @@ impl Table {
                 None => v.push((i, "No deck yet".into())),
             }
         }
-        if v.is_empty() { v.extend(self.mode.seat_issues(&lists)); }
+        if v.is_empty() {
+            v.extend(self.mode.seat_issues(&lists));
+        }
         v
     }
     pub fn lists(&self, library: &[LibDeck]) -> Result<Vec<DeckList>, String> {
-        (0..self.seats.len()).map(|i| self.deck(i, library).ok_or_else(|| "No deck".to_string()).and_then(|d| d.playable())).collect()
+        (0..self.seats.len())
+            .map(|i| self.deck(i, library).ok_or_else(|| "No deck".to_string()).and_then(|d| d.playable()))
+            .collect()
     }
 }
 
 impl App {
     pub(super) fn open_table(&mut self, now: f64) {
         let seed = (now * 1000.0) as u64 ^ crate::replays::now_secs();
-        if self.table.is_none() { self.table = Some(Table::new(Mode::Ffa4, &self.library, self.slots[0], seed)); }
-        if let Some(t) = self.table.as_mut() { t.playing = false; if t.net.is_none() { t.seats[0].lib = self.slots[0]; } }
+        if self.table.is_none() {
+            self.table = Some(Table::new(Mode::Ffa4, &self.library, self.slots[0], seed));
+        }
+        if let Some(t) = self.table.as_mut() {
+            t.playing = false;
+            if t.net.is_none() {
+                t.seats[0].lib = self.slots[0];
+            }
+        }
         self.screen = Screen::Table;
     }
     /// The game on screen is a free-for-all or 2v2 table's.
-    pub(super) fn table_game(&self) -> bool { self.table.as_ref().map_or(false, |t| t.playing) && self.mtch.is_none() && self.goldfish.is_none() }
+    pub(super) fn table_game(&self) -> bool {
+        self.table.as_ref().is_some_and(|t| t.playing) && self.mtch.is_none() && self.goldfish.is_none()
+    }
 
     pub(super) fn on_table_btn(&mut self, b: Btn, now: f64) {
         let seed = (now * 1000.0) as u64 ^ crate::replays::now_secs();
-        if let Some(r) = self.on_party_btn(b, now) { return r; }
+        if let Some(r) = self.on_party_btn(b, now) {
+            return r;
+        }
         let you = self.table_you();
         let slot0 = self.slots[0];
         let lib = &self.library;
         let Some(t) = self.table.as_mut() else { return };
-        let host_only = t.net.as_ref().map_or(false, |n| !n.hosting());
+        let host_only = t.net.as_ref().is_some_and(|n| !n.hosting());
         match b {
-            Btn::TblBack => { if t.net.is_some() { return self.on_party_btn_leave(now); } self.screen = Screen::Menu; }
-            Btn::TblMode(k) if !host_only => { let m = Mode::MULTI[(k as usize).min(2)]; let yours = t.seats[0].lib; t.set_mode(m, lib, yours, seed); self.party_sync(); }
-            Btn::TblFirst(k) if !host_only => { t.first = k.min(1); self.party_sync(); }
-            Btn::TblLevel(s, l) if !host_only => { if let Some(x) = t.seats.get_mut(s as usize) { if x.who == Who::Ai { x.level = ai::Level::ALL[(l as usize).min(2)]; } } self.party_sync(); }
-            Btn::TblReroll if !host_only => { t.reroll(lib, seed, true); self.party_sync(); }
+            Btn::TblBack => {
+                if t.net.is_some() {
+                    return self.on_party_btn_leave(now);
+                }
+                self.screen = Screen::Menu;
+            }
+            Btn::TblMode(k) if !host_only => {
+                let m = Mode::MULTI[(k as usize).min(2)];
+                let yours = t.seats[0].lib;
+                t.set_mode(m, lib, yours, seed);
+                self.party_sync();
+            }
+            Btn::TblFirst(k) if !host_only => {
+                t.first = k.min(1);
+                self.party_sync();
+            }
+            Btn::TblLevel(s, l) if !host_only => {
+                if let Some(x) = t.seats.get_mut(s as usize) {
+                    if x.who == Who::Ai {
+                        x.level = ai::Level::ALL[(l as usize).min(2)];
+                    }
+                }
+                self.party_sync();
+            }
+            Btn::TblReroll if !host_only => {
+                t.reroll(lib, seed, true);
+                self.party_sync();
+            }
             Btn::TblDeck(s) => {
                 // you pick your own deck; the host picks the AI seats'
                 let s = s as usize;
                 let mine = you == s;
-                let ok = mine || (!host_only && t.seats.get(s).map_or(false, |x| x.who == Who::Ai));
-                if ok { let cur = if mine && t.net.as_ref().map_or(false, |n| !n.hosting()) { slot0 } else { t.seats[s].lib }; self.deck_for = Some(10 + s); self.deck_sel = cur.min(self.library.len().saturating_sub(1)); self.grid_scroll = 0.0; self.screen = Screen::Decks; }
+                let ok = mine || (!host_only && t.seats.get(s).is_some_and(|x| x.who == Who::Ai));
+                if ok {
+                    let cur = if mine && t.net.as_ref().is_some_and(|n| !n.hosting()) { slot0 } else { t.seats[s].lib };
+                    self.deck_for = Some(10 + s);
+                    self.deck_sel = cur.min(self.library.len().saturating_sub(1));
+                    self.grid_scroll = 0.0;
+                    self.screen = Screen::Decks;
+                }
             }
             Btn::TblStart => {
-                if t.net.as_ref().map_or(false, |n| !n.hosting()) { return; }
-                if !t.issues(lib).is_empty() { return; }
-                if t.net.as_ref().map_or(false, |n| !n.all_ready(t)) { return; }
-                if t.net.is_some() { return self.party_start(now); }
+                if t.net.as_ref().is_some_and(|n| !n.hosting()) {
+                    return;
+                }
+                if !t.issues(lib).is_empty() {
+                    return;
+                }
+                if t.net.as_ref().is_some_and(|n| !n.all_ready(t)) {
+                    return;
+                }
+                if t.net.is_some() {
+                    return self.party_start(now);
+                }
                 self.launch_table(now, seed);
             }
             _ => {}
@@ -170,52 +265,135 @@ impl App {
         let name = self.library.get(lib).map(|d| d.name.clone()).unwrap_or_default();
         let you = self.table_you();
         if let Some(t) = self.table.as_mut() {
-            if let Some(x) = t.seats.get_mut(s) { if s == you { if t.net.as_ref().map_or(false, |n| !n.hosting()) { self.slots[0] = lib; } else { x.lib = lib; self.slots[0] = lib; } } else { x.lib = lib; } }
+            if let Some(x) = t.seats.get_mut(s) {
+                if s == you {
+                    if t.net.as_ref().is_some_and(|n| !n.hosting()) {
+                        self.slots[0] = lib;
+                    } else {
+                        x.lib = lib;
+                        self.slots[0] = lib;
+                    }
+                } else {
+                    x.lib = lib;
+                }
+            }
         }
-        self.toast(format!("{name} is now {}.", if s == you { "your deck".to_string() } else { format!("seat {}'s deck", s + 1) }), ME, now);
+        self.toast(
+            format!(
+                "{name} is now {}.",
+                if s == you { "your deck".to_string() } else { format!("seat {}'s deck", s + 1) }
+            ),
+            ME,
+            now,
+        );
         self.party_sync();
-        self.screen = Screen::Table; self.deck_for = None;
+        self.screen = Screen::Table;
+        self.deck_for = None;
     }
     /// Your seat at the table (0 unless you joined a friend's).
-    pub(super) fn table_you(&self) -> usize { self.table.as_ref().and_then(|t| t.net.as_ref()).map_or(0, |n| n.you) }
+    pub(super) fn table_you(&self) -> usize {
+        self.table.as_ref().and_then(|t| t.net.as_ref()).map_or(0, |n| n.you)
+    }
 
     /// Start a table game against the AI.
     pub(super) fn launch_table(&mut self, now: f64, seed: u64) {
         let Some(t) = self.table.as_ref() else { return };
-        let lists = match t.lists(&self.library) { Ok(l) => l, Err(e) => { self.toast(e, OPP, now); return } };
+        let lists = match t.lists(&self.library) {
+            Ok(l) => l,
+            Err(e) => {
+                self.toast(e, OPP, now);
+                return;
+            }
+        };
         let names = t.names(&self.library, 0);
         let first = if t.first == 1 { Some(0) } else { None };
         let mode = t.mode;
-        let levels: Vec<String> = t.seats.iter().filter(|s| s.who == Who::Ai).map(|s| s.level.name().to_string()).collect();
-        let printings: Vec<Vec<(String, String)>> = (0..t.seats.len()).map(|i| t.deck(i, &self.library).map(|d| d.codes.iter().map(|(&c, p)| (catalog().get(c).key.clone(), p.clone())).collect()).unwrap_or_default()).collect();
-        let arts: Vec<(Cid, String)> = (0..t.seats.len()).flat_map(|i| t.deck(i, &self.library).map(|d| d.codes.iter().filter_map(|(&c, p)| catalog().cid(c).map(|id| (id, p.clone()))).collect::<Vec<_>>()).unwrap_or_default()).collect();
+        let levels: Vec<String> =
+            t.seats.iter().filter(|s| s.who == Who::Ai).map(|s| s.level.name().to_string()).collect();
+        let printings: Vec<Vec<(String, String)>> = (0..t.seats.len())
+            .map(|i| {
+                t.deck(i, &self.library)
+                    .map(|d| d.codes.iter().map(|(&c, p)| (catalog().get(c).key.clone(), p.clone())).collect())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let arts: Vec<(Cid, String)> = (0..t.seats.len())
+            .flat_map(|i| {
+                t.deck(i, &self.library)
+                    .map(|d| {
+                        d.codes
+                            .iter()
+                            .filter_map(|(&c, p)| catalog().cid(c).map(|id| (id, p.clone())))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
         let nr: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         let mut g = Game::with_mode(lists.clone(), &nr, seed, first, mode);
         g.rec.start();
         let mut rep = Replay::with_mode(&lists, &nr, seed, first, crate::replays::now_secs(), mode);
         levels.iter().for_each(|_| {});
-        let mut lv = levels.clone(); lv.sort(); lv.dedup();
+        let mut lv = levels.clone();
+        lv.sort();
+        lv.dedup();
         rep.label = format!("{} · {}", mode.name(), lv.join("/"));
         rep.printings = printings;
         crate::art::set_printings(arts);
-        if let (Some(old), true) = (self.g.take(), self.live.is_some()) { self.save_live(&old, now); }
-        self.seat = 0; self.mtch = None; self.goldfish = None; self.mp = None;
+        if let (Some(old), true) = (self.g.take(), self.live.is_some()) {
+            self.save_live(&old, now);
+        }
+        self.seat = 0;
+        self.mtch = None;
+        self.goldfish = None;
+        self.mp = None;
         self.begin_table_game(g, rep, now);
     }
     /// Put a fresh table game on screen (against the AI, or from the host online).
     pub(super) fn begin_table_game(&mut self, g: Game, rep: Replay, now: f64) {
         let you = self.table_you();
-        self.last_log_n = g.log_n; self.last_fx = g.fx_n;
-        self.toasts.clear(); self.floats.clear(); self.ghosts.clear(); self.pops.clear(); self.sel = Sel::None; self.pick.clear(); self.prompt_key = None;
+        self.last_log_n = g.log_n;
+        self.last_fx = g.fx_n;
+        self.toasts.clear();
+        self.floats.clear();
+        self.ghosts.clear();
+        self.pops.clear();
+        self.sel = Sel::None;
+        self.pick.clear();
+        self.prompt_key = None;
         self.score_pulse = vec![0.0; g.players.len()];
         let first = g.first;
-        let msg = if first == you { "You go first (and skip your first draw).".to_string() } else { format!("{} goes first.", g.players[first].name) };
+        let msg = if first == you {
+            "You go first (and skip your first draw).".to_string()
+        } else {
+            format!("{} goes first.", g.players[first].name)
+        };
         self.toast(format!("{} · {msg}", g.mode.long()), GOLD2, now);
-        if g.mode == Mode::Duo { if let Some(a) = g.ally(you) { self.toast(format!("Your teammate is {}. You share points: first team to {} wins.", g.players[a].name, g.victory()), ALLY, now); } }
+        if g.mode == Mode::Duo {
+            if let Some(a) = g.ally(you) {
+                self.toast(
+                    format!(
+                        "Your teammate is {}. You share points: first team to {} wins.",
+                        g.players[a].name,
+                        g.victory()
+                    ),
+                    ALLY,
+                    now,
+                );
+            }
+        }
         self.set_names(&g);
         self.live = Some(rep);
-        self.g = Some(g); self.thinking = None; self.screen = Screen::Game; self.last_change = now; self.overlay = None;
-        if let Some(t) = self.table.as_mut() { t.playing = true; t.concede_armed = false; t.thinking = None; }
+        self.g = Some(g);
+        self.thinking = None;
+        self.screen = Screen::Game;
+        self.last_change = now;
+        self.overlay = None;
+        if let Some(t) = self.table.as_mut() {
+            t.playing = true;
+            t.concede_armed = false;
+            t.thinking = None;
+        }
     }
 
     /// The AI seats' moves (and auto-passing for you), like `tick` for 1v1.
@@ -223,10 +401,11 @@ impl App {
         let you = self.table_you();
         let since = now - self.last_change;
         // online, only the host runs the AI seats
-        let host = self.table.as_ref().map_or(true, |t| t.net.as_ref().map_or(true, |n| n.hosting()));
-        let ai_seat = |t: &Table, p: usize| t.seats.get(p).map_or(false, |s| s.who == Who::Ai);
+        let host = self.table.as_ref().is_none_or(|t| t.net.as_ref().is_none_or(|n| n.hosting()));
+        let ai_seat = |t: &Table, p: usize| t.seats.get(p).is_some_and(|s| s.who == Who::Ai);
         let Some(t) = self.table.as_ref() else { return };
-        let pols: Vec<ai::Policy> = (0..4).map(|i| ai::Policy::new(t.seats.get(i).map_or(ai::Level::Normal, |s| s.level))).collect();
+        let pols: Vec<ai::Policy> =
+            (0..4).map(|i| ai::Policy::new(t.seats.get(i).map_or(ai::Level::Normal, |s| s.level))).collect();
         if host {
             if let Some(req) = g.pending_req().cloned() {
                 if ai_seat(t, req.player()) && since > 0.45 {
@@ -241,27 +420,58 @@ impl App {
             if g.phase == Phase::Mulligan {
                 if let Some(p) = (0..g.players.len()).find(|&p| !g.mull[p] && !g.out[p] && ai_seat(t, p)) {
                     let a = ai::ai_act_with(g, p, &pols[p]);
-                    if g.dispatch(p, a.clone()).is_ok() { self.party_broadcast(g, &[rb_engine::replay::Input::Act { p, a }]); }
+                    if g.dispatch(p, a.clone()).is_ok() {
+                        self.party_broadcast(g, &[rb_engine::replay::Input::Act { p, a }]);
+                    }
                     self.changed(g, now);
                 }
                 return;
             }
             if let Some(p) = g.priority.filter(|&p| ai_seat(t, p) && !g.out[p]) {
-                let delay = if !g.chain.is_empty() { 0.55 } else if g.showdown.is_some() { 0.6 } else { 0.8 };
-                if since <= delay { return; }
+                let delay = if !g.chain.is_empty() {
+                    0.55
+                } else if g.showdown.is_some() {
+                    0.6
+                } else {
+                    0.8
+                };
+                if since <= delay {
+                    return;
+                }
                 let key = g.log_n ^ ((p as u64) << 56);
                 let job = self.table.as_mut().and_then(|t| t.thinking.take());
                 match job {
                     None => {
                         let (tx, rx) = std::sync::mpsc::channel();
-                        let (gc, pol) = (g.clone(), pols[p].clone());
-                        std::thread::spawn(move || { let _ = tx.send(ai::ai_act_with(&gc, p, &pol)); });
-                        if let Some(t) = self.table.as_mut() { t.thinking = Some((p, key, rx)); }
+                        let (gc, pol) = (g.clone(), pols[p]);
+                        std::thread::spawn(move || {
+                            let _ = tx.send(ai::ai_act_with(&gc, p, &pol));
+                        });
+                        if let Some(t) = self.table.as_mut() {
+                            t.thinking = Some((p, key, rx));
+                        }
                     }
                     Some((sp, k, rx)) => {
-                        if k != key || sp != p { return; }
-                        let Ok(a) = rx.try_recv() else { if let Some(t) = self.table.as_mut() { t.thinking = Some((sp, k, rx)); } return };
-                        let a = if g.dispatch(p, a.clone()).is_ok() { a } else { let fb = if !g.chain.is_empty() || g.showdown.is_some() { Action::Pass } else { Action::EndTurn }; let _ = g.dispatch(p, fb.clone()); fb };
+                        if k != key || sp != p {
+                            return;
+                        }
+                        let Ok(a) = rx.try_recv() else {
+                            if let Some(t) = self.table.as_mut() {
+                                t.thinking = Some((sp, k, rx));
+                            }
+                            return;
+                        };
+                        let a = if g.dispatch(p, a.clone()).is_ok() {
+                            a
+                        } else {
+                            let fb = if !g.chain.is_empty() || g.showdown.is_some() {
+                                Action::Pass
+                            } else {
+                                Action::EndTurn
+                            };
+                            let _ = g.dispatch(p, fb.clone());
+                            fb
+                        };
                         self.party_broadcast(g, &[rb_engine::replay::Input::Act { p, a }]);
                         self.changed(g, now);
                     }
@@ -270,19 +480,32 @@ impl App {
             }
         }
         // your priority in a chain or showdown with nothing you'd want to do: pass for you
-        if g.priority == Some(you) && (!g.chain.is_empty() || g.showdown.is_some()) && !self.should_stop(g) && g.pending.is_none() {
-            let top_other = g.chain.last().map_or(false, |t| t.pi != you);
-            if since > if top_other { 0.9 } else { 0.3 } { self.table_act(g, Action::Pass, now); }
+        if g.priority == Some(you)
+            && (!g.chain.is_empty() || g.showdown.is_some())
+            && !self.should_stop(g)
+            && g.pending.is_none()
+        {
+            let top_other = g.chain.last().is_some_and(|t| t.pi != you);
+            if since > if top_other { 0.9 } else { 0.3 } {
+                self.table_act(g, Action::Pass, now);
+            }
         }
     }
     /// Your move at a table: applied here, or sent to the host online.
     pub(super) fn table_act(&mut self, g: &mut Game, a: Action, now: f64) {
         let you = self.table_you();
         let inp = rb_engine::replay::Input::Act { p: you, a };
-        if self.party_propose(g, &inp, now) { return; }
+        if self.party_propose(g, &inp, now) {
+            return;
+        }
         match Replay::apply(g, &inp) {
-            Ok(()) => { self.party_broadcast(g, &[inp]); }
-            Err(e) => { self.sound.play(crate::sound::Sfx::Error); self.toast(e, OPP, now); }
+            Ok(()) => {
+                self.party_broadcast(g, &[inp]);
+            }
+            Err(e) => {
+                self.sound.play(crate::sound::Sfx::Error);
+                self.toast(e, OPP, now);
+            }
         }
         self.changed(g, now);
     }
@@ -290,19 +513,54 @@ impl App {
     /// Debug scenes for screenshots: `table` / `table_duo` (the setup screen), `table_ffa3`, `table_ffa4`,
     /// `table_2v2` (a game RB_AT AI moves in, default 120, everyone played by the AI until then).
     pub(super) fn scene_table(&mut self, which: &str) {
-        let mode = if which.contains("duo") || which.contains("2v2") { Mode::Duo } else if which.contains("ffa3") { Mode::Ffa3 } else { Mode::Ffa4 };
+        let mode = if which.contains("duo") || which.contains("2v2") {
+            Mode::Duo
+        } else if which.contains("ffa3") {
+            Mode::Ffa3
+        } else {
+            Mode::Ffa4
+        };
         self.table = Some(Table::new(mode, &self.library, self.slots[0], 7));
         self.screen = Screen::Table;
-        if which == "table" || which == "table_duo" { return; }
-        if let Some(t) = self.table.as_mut() { for s in t.seats.iter_mut().skip(1) { s.level = ai::Level::Normal; } }
+        if which == "table" || which == "table_duo" {
+            return;
+        }
+        if let Some(t) = self.table.as_mut() {
+            for s in t.seats.iter_mut().skip(1) {
+                s.level = ai::Level::Normal;
+            }
+        }
         self.launch_table(0.0, 11);
         let at: usize = std::env::var("RB_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
         if let Some(mut g) = self.g.take() {
             let pol = ai::Policy::new(ai::Level::Normal);
-            for _ in 0..at { if g.winner.is_some() { break; } if !ai::ai_step_with(&mut g, [&pol]) { break; } }
+            for _ in 0..at {
+                if g.winner.is_some() {
+                    break;
+                }
+                if !ai::ai_step_with(&mut g, [&pol]) {
+                    break;
+                }
+            }
             // stop where it's your move, if that comes soon
-            for _ in 0..400 { if g.winner.is_some() || (g.priority == Some(0) && g.pending.is_none() && g.chain.is_empty() && g.showdown.is_none() && g.step == Step::Main && g.active == 0) { break; } if !ai::ai_step_with(&mut g, [&pol]) { break; } }
-            self.last_log_n = g.log_n; self.last_fx = g.fx_n; self.score_pulse = vec![-10.0; g.players.len()];
+            for _ in 0..400 {
+                if g.winner.is_some()
+                    || (g.priority == Some(0)
+                        && g.pending.is_none()
+                        && g.chain.is_empty()
+                        && g.showdown.is_none()
+                        && g.step == Step::Main
+                        && g.active == 0)
+                {
+                    break;
+                }
+                if !ai::ai_step_with(&mut g, [&pol]) {
+                    break;
+                }
+            }
+            self.last_log_n = g.log_n;
+            self.last_fx = g.fx_n;
+            self.score_pulse = vec![-10.0; g.players.len()];
             self.g = Some(g);
         }
     }
@@ -310,29 +568,75 @@ impl App {
     // ------------------------------------------------------------------ the setup screen
     pub(super) fn draw_table(&self, p: &Painter, full: Rect, now: f64, fr: &mut Frame) {
         let Some(t) = &self.table else { return };
-        if self.form.phone() { return self.draw_table_phone(p, full, now, fr); }
+        if self.form.phone() {
+            return self.draw_table_phone(p, full, now, fr);
+        }
         let hov = |h: Hit| self.cur_hover == Some(h);
         let you = self.table_you();
         let net = t.net.as_ref();
-        let guest = net.map_or(false, |n| !n.hosting());
+        let guest = net.is_some_and(|n| !n.hosting());
         // ---------------- header: on the Play section with the AI; a full-window lobby with friends
         use super::shell::MARGIN;
-        let leaving = net.map_or(false, |n| n.leave_armed);
-        let sub = match net { Some(n) if n.hosting() => "Hosting".to_string(), Some(n) => format!("At {}'s table", n.host_name()), None => "3–4 players at one table: the AI takes the empty seats".to_string() };
+        let leaving = net.is_some_and(|n| n.leave_armed);
+        let sub = match net {
+            Some(n) if n.hosting() => "Hosting".to_string(),
+            Some(n) => format!("At {}'s table", n.host_name()),
+            None => "3–4 players at one table: the AI takes the empty seats".to_string(),
+        };
         let bar = if net.is_none() {
-            self.page_head(p, full.left() + MARGIN, full.right() - MARGIN, full.top(), Some(("Play", Btn::TblBack)), "Free-for-All & 2v2", &sub, fr).0
+            self.page_head(
+                p,
+                full.left() + MARGIN,
+                full.right() - MARGIN,
+                full.top(),
+                Some(("Play", Btn::TblBack)),
+                "Free-for-All & 2v2",
+                &sub,
+                fr,
+            )
+            .0
         } else {
             let bar = Rect::from_min_size(full.min, vec2(full.width(), 70.0));
             let back = Rect::from_min_size(bar.min + vec2(20.0, 17.0), vec2(96.0, 36.0));
-            button_look(p, back, if leaving { "Leave?" } else { "Leave" }, if leaving { red() } else { slate() }, TXT, hov(Hit::Btn(Btn::TblBack)), true, 0.0);
+            button_look(
+                p,
+                back,
+                if leaving { "Leave?" } else { "Leave" },
+                if leaving { red() } else { slate() },
+                TXT,
+                hov(Hit::Btn(Btn::TblBack)),
+                true,
+                0.0,
+            );
             fr.hits.push((back, Hit::Btn(Btn::TblBack), false));
-            let tr = text_rot(p, pos2(back.right() + 22.0, bar.center().y), Align2::LEFT_CENTER, "Free-for-All & 2v2", display(30.0), GOLD2, 0.0);
-            text_rot(p, pos2(tr.right() + 18.0, bar.center().y + 2.0), Align2::LEFT_CENTER, &clip_text(p, &sub, body(13.0), full.right() - tr.right() - 60.0), body(13.0), DIM, 0.0);
-            if net.map_or(false, |n| n.hosting()) { fr.tip(tr, "Friends join with your code; the AI takes the empty seats"); }
+            let tr = text_rot(
+                p,
+                pos2(back.right() + 22.0, bar.center().y),
+                Align2::LEFT_CENTER,
+                "Free-for-All & 2v2",
+                display(30.0),
+                GOLD2,
+                0.0,
+            );
+            text_rot(
+                p,
+                pos2(tr.right() + 18.0, bar.center().y + 2.0),
+                Align2::LEFT_CENTER,
+                &clip_text(p, &sub, body(13.0), full.right() - tr.right() - 60.0),
+                body(13.0),
+                DIM,
+                0.0,
+            );
+            if net.is_some_and(|n| n.hosting()) {
+                fr.tip(tr, "Friends join with your code; the AI takes the empty seats");
+            }
             self.sound_widget(p, pos2(full.right() - 24.0, full.top() + 22.0), true, fr);
             bar
         };
-        let body_r = Rect::from_min_max(pos2(full.left() + MARGIN, bar.bottom()), pos2(full.right() - MARGIN, full.bottom() - MARGIN));
+        let body_r = Rect::from_min_max(
+            pos2(full.left() + MARGIN, bar.bottom()),
+            pos2(full.right() - MARGIN, full.bottom() - MARGIN),
+        );
         let left_w = (body_r.width() * 0.27).clamp(300.0, 380.0);
         let left = Rect::from_min_size(body_r.min, vec2(left_w, body_r.height()));
         let main = Rect::from_min_max(pos2(left.right() + 16.0, body_r.top()), body_r.max);
@@ -352,9 +656,23 @@ impl App {
                 Mode::Ffa4 => ("FFA · 4 players", "War · 8 points · the first player's battlefields sit out"),
                 _ => ("2v2 · teams", "Magma Chamber · 11 points, shared by teammates"),
             };
-            p.text(pos2(r.left() + 14.0, r.top() + 20.0 * k), Align2::LEFT_CENTER, title, bold(15.0), if on { GOLD2 } else { TXT });
-            p.text(pos2(r.left() + 14.0, r.top() + 42.0 * k), Align2::LEFT_CENTER, clip_text(p, line, body(12.0), r.width() - 24.0), body(12.0), DIM);
-            if !guest { fr.hits.push((r, Hit::Btn(b), false)); }
+            p.text(
+                pos2(r.left() + 14.0, r.top() + 20.0 * k),
+                Align2::LEFT_CENTER,
+                title,
+                bold(15.0),
+                if on { GOLD2 } else { TXT },
+            );
+            p.text(
+                pos2(r.left() + 14.0, r.top() + 42.0 * k),
+                Align2::LEFT_CENTER,
+                clip_text(p, line, body(12.0), r.width() - 24.0),
+                body(12.0),
+                DIM,
+            );
+            if !guest {
+                fr.hits.push((r, Hit::Btn(b), false));
+            }
             y = r.bottom() + 8.0;
         }
         y += 10.0;
@@ -365,8 +683,19 @@ impl App {
             let r = Rect::from_min_size(pos2(inner.left() + j as f32 * (fw + 8.0), y), vec2(fw, 30.0));
             let b = Btn::TblFirst(j as u8);
             let txt = if j == 1 && net.is_some() { "Host" } else { lab };
-            button_look(p, r, txt, if t.first == j as u8 { selected() } else { option() }, TXT, hov(Hit::Btn(b)) && !guest, !guest || t.first == j as u8, 0.0);
-            if !guest { fr.hits.push((r, Hit::Btn(b), false)); }
+            button_look(
+                p,
+                r,
+                txt,
+                if t.first == j as u8 { selected() } else { option() },
+                TXT,
+                hov(Hit::Btn(b)) && !guest,
+                !guest || t.first == j as u8,
+                0.0,
+            );
+            if !guest {
+                fr.hits.push((r, Hit::Btn(b), false));
+            }
         }
         y += 44.0;
         let rules = match t.mode {
@@ -376,7 +705,14 @@ impl App {
         };
         // the mode's rules as hover help on the mode rows and a "Rules" line
         let rl = text_rot(p, pos2(inner.left(), y + 8.0), Align2::LEFT_CENTER, "Table rules", body(12.5), DIM, 0.0);
-        let mut dx = rl.left(); while dx < rl.right() { p.line_segment([pos2(dx, rl.bottom() + 1.0), pos2((dx + 2.0).min(rl.right()), rl.bottom() + 1.0)], Stroke::new(1.0, DIM)); dx += 4.0; }
+        let mut dx = rl.left();
+        while dx < rl.right() {
+            p.line_segment(
+                [pos2(dx, rl.bottom() + 1.0), pos2((dx + 2.0).min(rl.right()), rl.bottom() + 1.0)],
+                Stroke::new(1.0, DIM),
+            );
+            dx += 4.0;
+        }
         fr.tip(rl, rules);
         // ---------------- main: the seats
         panel(p, main, 14.0, LINE);
@@ -390,14 +726,30 @@ impl App {
         let mut y = mi.top() + 24.0;
         for (i, s) in t.seats.iter().enumerate() {
             let r = Rect::from_min_size(pos2(mi.left(), y), vec2(mi.width(), rh));
-            let col = if i == you { ME } else if t.mode == Mode::Duo && i % 2 == you % 2 { ALLY } else { SEAT_COLS[(i + 4 - you) % 4] };
+            let col = if i == you {
+                ME
+            } else if t.mode == Mode::Duo && i % 2 == you % 2 {
+                ALLY
+            } else {
+                SEAT_COLS[(i + 4 - you) % 4]
+            };
             row_box(p, r, false, false);
             p.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), 0.0, col);
-            let d = if guest && i == you { self.library.get(self.slots[0]).map(|x| &x.deck) } else { t.deck(i, &self.library) };
+            let d = if guest && i == you {
+                self.library.get(self.slots[0]).map(|x| &x.deck)
+            } else {
+                t.deck(i, &self.library)
+            };
             // the legend as a card
-            let ch = rh - 16.0; let cw = ch / 1.4;
+            let ch = rh - 16.0;
+            let cw = ch / 1.4;
             let cr = Rect::from_min_size(pos2(r.left() + 16.0, r.top() + 8.0), vec2(cw, ch));
-            match d.and_then(|d| d.legend).and_then(|l| catalog().cid(l)) { Some(l) => card_face(p, cr, l, CardLook::default()), None => { p.rect_stroke(cr, 3.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside); } }
+            match d.and_then(|d| d.legend).and_then(|l| catalog().cid(l)) {
+                Some(l) => card_face(p, cr, l, CardLook::default()),
+                None => {
+                    p.rect_stroke(cr, 3.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
+                }
+            }
             let tx = cr.right() + 16.0;
             let role = match (&s.who, t.mode) {
                 _ if i == you => "You".to_string(),
@@ -407,34 +759,94 @@ impl App {
                 (Who::Ai, Mode::Duo) if i % 2 == you % 2 => "AI teammate".into(),
                 (Who::Ai, _) => "AI".into(),
             };
-            let team = if t.mode == Mode::Duo { format!(" · Team {}", if i % 2 == 0 { "A" } else { "B" }) } else { String::new() };
-            label(p, pos2(tx, r.top() + 16.0), Align2::LEFT_CENTER, &format!("Seat {} · {role}{team}", i + 1), 10.5, col);
-            let nm = if i == you { d.map(|d| d.name.clone()).unwrap_or_default() } else { format!("{} · {}", names[i], d.map(|d| d.name.clone()).unwrap_or_else(|| "no deck yet".into())) };
+            let team = if t.mode == Mode::Duo {
+                format!(" · Team {}", if i % 2 == 0 { "A" } else { "B" })
+            } else {
+                String::new()
+            };
+            label(
+                p,
+                pos2(tx, r.top() + 16.0),
+                Align2::LEFT_CENTER,
+                &format!("Seat {} · {role}{team}", i + 1),
+                10.5,
+                col,
+            );
+            let nm = if i == you {
+                d.map(|d| d.name.clone()).unwrap_or_default()
+            } else {
+                format!("{} · {}", names[i], d.map(|d| d.name.clone()).unwrap_or_else(|| "no deck yet".into()))
+            };
             let right_w = if s.who == Who::Ai { 380.0 } else { 170.0 };
             let tw = r.right() - tx - right_w;
-            text_rot(p, pos2(tx, r.top() + 38.0), Align2::LEFT_CENTER, &clip_text(p, &nm, bold(15.0), tw), bold(15.0), TXT, 0.0);
+            text_rot(
+                p,
+                pos2(tx, r.top() + 38.0),
+                Align2::LEFT_CENTER,
+                &clip_text(p, &nm, bold(15.0), tw),
+                bold(15.0),
+                TXT,
+                0.0,
+            );
             if let Some(dk) = d {
                 let ident = dk.identity();
                 dots(p, pos2(tx + 6.0, r.top() + 60.0), &ident, 4.0);
-                let lname = dk.legend.and_then(|l| catalog().cid(l)).map(|l| def(l).name.to_string()).unwrap_or_default();
-                text_rot(p, pos2(tx + 8.0 + ident.len().max(1) as f32 * 14.0, r.top() + 60.0), Align2::LEFT_CENTER, &clip_text(p, &lname, body(12.0), tw - 40.0), body(12.0), DIM, 0.0);
+                let lname =
+                    dk.legend.and_then(|l| catalog().cid(l)).map(|l| def(l).name.to_string()).unwrap_or_default();
+                text_rot(
+                    p,
+                    pos2(tx + 8.0 + ident.len().max(1) as f32 * 14.0, r.top() + 60.0),
+                    Align2::LEFT_CENTER,
+                    &clip_text(p, &lname, body(12.0), tw - 40.0),
+                    body(12.0),
+                    DIM,
+                    0.0,
+                );
             }
             let why: Vec<&String> = issues.iter().filter(|x| x.0 == i).map(|x| &x.1).collect();
-            if let Some(w) = why.first().filter(|_| !guest) { text_rot(p, pos2(tx, r.top() + 82.0), Align2::LEFT_CENTER, &clip_text(p, w, body(12.0), tw), body(12.0), WARN, 0.0); }
-            else if !guest && !matches!(s.who, Who::Friend { .. }) { if let Some(ld) = self.library.get(s.lib) { let (st, sc) = status(ld); chip(p, pos2(tx, r.top() + 82.0), &st, sc); } }
+            if let Some(w) = why.first().filter(|_| !guest) {
+                text_rot(
+                    p,
+                    pos2(tx, r.top() + 82.0),
+                    Align2::LEFT_CENTER,
+                    &clip_text(p, w, body(12.0), tw),
+                    body(12.0),
+                    WARN,
+                    0.0,
+                );
+            } else if !guest && !matches!(s.who, Who::Friend { .. }) {
+                if let Some(ld) = self.library.get(s.lib) {
+                    let (st, sc) = status(ld);
+                    chip(p, pos2(tx, r.top() + 82.0), &st, sc);
+                }
+            }
             // the deck and level controls on the right
             let mut bx = r.right() - 14.0;
             let can_deck = i == you || (!guest && s.who == Who::Ai);
             let db = Rect::from_min_size(pos2(bx - 140.0, r.center().y - 17.0), vec2(140.0, 34.0));
-            if can_deck { button_look(p, db, "CHANGE DECK", slate(), TXT, hov(Hit::Btn(Btn::TblDeck(i as u8))), true, 0.0); fr.hits.push((db, Hit::Btn(Btn::TblDeck(i as u8)), false)); }
+            if can_deck {
+                button_look(p, db, "CHANGE DECK", slate(), TXT, hov(Hit::Btn(Btn::TblDeck(i as u8))), true, 0.0);
+                fr.hits.push((db, Hit::Btn(Btn::TblDeck(i as u8)), false));
+            }
             bx = db.left() - 12.0;
             if s.who == Who::Ai {
                 for (j, lv) in ai::Level::ALL.iter().enumerate().rev() {
                     let lr = Rect::from_min_size(pos2(bx - 70.0, r.center().y - 15.0), vec2(70.0, 30.0));
                     let b = Btn::TblLevel(i as u8, j as u8);
                     let on = s.level == *lv;
-                    button_look(p, lr, lv.name(), if on { selected() } else { option() }, TXT, hov(Hit::Btn(b)) && !guest, !guest || on, 0.0);
-                    if !guest { fr.hits.push((lr, Hit::Btn(b), false)); }
+                    button_look(
+                        p,
+                        lr,
+                        lv.name(),
+                        if on { selected() } else { option() },
+                        TXT,
+                        hov(Hit::Btn(b)) && !guest,
+                        !guest || on,
+                        0.0,
+                    );
+                    if !guest {
+                        fr.hits.push((lr, Hit::Btn(b), false));
+                    }
                     bx = lr.left() - 6.0;
                 }
             }
@@ -442,10 +854,21 @@ impl App {
         }
         // ---------------- footer: online, random decks, start
         let fy = mi.bottom() - 52.0;
-        let ok = issues.is_empty() && !guest && net.map_or(true, |n| n.all_ready(t));
+        let ok = issues.is_empty() && !guest && net.is_none_or(|n| n.all_ready(t));
         let sr = Rect::from_min_size(pos2(mi.right() - 240.0, fy), vec2(240.0, 52.0));
-        button_look(p, sr, if guest { "WAITING FOR HOST" } else { "START" }, accent(), ON_ACCENT, hov(Hit::Btn(Btn::TblStart)), ok, 0.0);
-        if ok { fr.hits.push((sr, Hit::Btn(Btn::TblStart), false)); }
+        button_look(
+            p,
+            sr,
+            if guest { "WAITING FOR HOST" } else { "START" },
+            accent(),
+            ON_ACCENT,
+            hov(Hit::Btn(Btn::TblStart)),
+            ok,
+            0.0,
+        );
+        if ok {
+            fr.hits.push((sr, Hit::Btn(Btn::TblStart), false));
+        }
         let mut bx = sr.left() - 12.0;
         if !guest {
             let rr = Rect::from_min_size(pos2(bx - 170.0, fy), vec2(170.0, 52.0));
@@ -455,7 +878,15 @@ impl App {
         }
         self.draw_party_footer(p, Rect::from_min_max(pos2(mi.left(), fy), pos2(bx, mi.bottom())), now, fr);
         if !issues.is_empty() && !guest {
-            text_rot(p, pos2(mi.right(), fy - 14.0), Align2::RIGHT_CENTER, &clip_text(p, &format!("Seat {}: {}", issues[0].0 + 1, issues[0].1), body(13.0), mi.width()), body(13.0), WARN, 0.0);
+            text_rot(
+                p,
+                pos2(mi.right(), fy - 14.0),
+                Align2::RIGHT_CENTER,
+                &clip_text(p, &format!("Seat {}: {}", issues[0].0 + 1, issues[0].1), body(13.0), mi.width()),
+                body(13.0),
+                WARN,
+                0.0,
+            );
         } else if let Some(n) = net.filter(|n| !n.all_ready(t)) {
             text_rot(p, pos2(mi.right(), fy - 14.0), Align2::RIGHT_CENTER, &n.waiting_note(t), body(13.0), DIM, 0.0);
         }
@@ -473,15 +904,37 @@ impl App {
         let hov = |h: Hit| self.cur_hover == Some(h);
         let you = self.table_you();
         let net = t.net.as_ref();
-        let guest = net.map_or(false, |n| !n.hosting());
-        let leaving = net.map_or(false, |n| n.leave_armed);
+        let guest = net.is_some_and(|n| !n.hosting());
+        let leaving = net.is_some_and(|n| n.leave_armed);
         let (row, bd) = self.ph_head(p, full, if net.is_none() { Some(Btn::TblBack) } else { None }, "FFA & 2v2", fr);
-        if net.is_some() { self.ph_action(p, row, row.right() - PAD, if leaving { "Leave?" } else { "Leave" }, Btn::TblBack, if leaving { red() } else { slate() }, fr); }
-        let x0 = bd.left() + PAD; let x1 = bd.right() - PAD;
+        if net.is_some() {
+            self.ph_action(
+                p,
+                row,
+                row.right() - PAD,
+                if leaving { "Leave?" } else { "Leave" },
+                Btn::TblBack,
+                if leaving { red() } else { slate() },
+                fr,
+            );
+        }
+        let x0 = bd.left() + PAD;
+        let x1 = bd.right() - PAD;
         let issues = if guest { vec![] } else { t.issues(&self.library) };
         let page = match net {
-            Some(n) if !n.hosting() => self.ph_footer(p, bd, if n.ready { "Not Ready" } else { "Ready" }, Btn::TblReady, if n.ready { slate() } else { accent() }, n.connected, fr),
-            _ => { let ok = issues.is_empty() && net.map_or(true, |n| n.all_ready(t)); self.ph_footer(p, bd, "Start", Btn::TblStart, accent(), ok, fr) }
+            Some(n) if !n.hosting() => self.ph_footer(
+                p,
+                bd,
+                if n.ready { "Not Ready" } else { "Ready" },
+                Btn::TblReady,
+                if n.ready { slate() } else { accent() },
+                n.connected,
+                fr,
+            ),
+            _ => {
+                let ok = issues.is_empty() && net.is_none_or(|n| n.all_ready(t));
+                self.ph_footer(p, bd, "Start", Btn::TblStart, accent(), ok, fr)
+            }
         };
         let names = t.names(&self.library, you);
         let wide = self.form == super::phone::Form::Wide;
@@ -508,7 +961,7 @@ impl App {
                 p.text(pos2(r.left() + 12.0, r.top() + 38.0), Align2::LEFT_CENTER, clip_text(p, line, body(12.0), r.width() - 20.0), body(12.0), DIM);
                 if !guest { fr.hits.push((r, Hit::Btn(b), false)); }
             }
-            y += ((Mode::MULTI.len() + cols - 1) / cols) as f32 * 62.0 + 6.0;
+            y += Mode::MULTI.len().div_ceil(cols) as f32 * 62.0 + 6.0;
             // who goes first
             let first_labs = ["Random".to_string(), if net.is_some() { "Host".to_string() } else { "You".to_string() }];
             y = self.ph_options(p, x0, x1, y, "Who goes first", &first_labs, t.first as usize, &[Btn::TblFirst(0), Btn::TblFirst(1)], "", None, fr);

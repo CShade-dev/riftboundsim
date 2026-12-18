@@ -13,3 +13,6 @@ miniz_oxide = "0.8"
 [dev-dependencies]
 # examples/content.rs: the hashes in a content manifest
 sha2 = "0.10"
+
+[lints]
+workspace = true

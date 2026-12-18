@@ -9,9 +9,16 @@ use std::collections::{BTreeSet, HashMap};
 fn main() {
     let cat = catalog();
     let cards_only = std::env::args().any(|a| a == "--cards");
-    let decks: Vec<(String, BTreeSet<usize>)> = meta::entries().iter().map(|m| (format!("#{} {}", m.rank, m.legend), m.deck().unscripted().into_iter().collect())).collect();
+    let decks: Vec<(String, BTreeSet<usize>)> = meta::entries()
+        .iter()
+        .map(|m| (format!("#{} {}", m.rank, m.legend), m.deck().unscripted().into_iter().collect()))
+        .collect();
     let mut uses: HashMap<usize, usize> = HashMap::new();
-    for (_, s) in &decks { for &i in s { *uses.entry(i).or_default() += 1; } }
+    for (_, s) in &decks {
+        for &i in s {
+            *uses.entry(i).or_default() += 1;
+        }
+    }
     let total: BTreeSet<usize> = decks.iter().flat_map(|d| d.1.iter().copied()).collect();
     let ready = decks.iter().filter(|d| d.1.is_empty()).count();
     if !cards_only {
@@ -19,7 +26,9 @@ fn main() {
         let mut by: Vec<_> = uses.iter().collect();
         by.sort_by(|a, b| b.1.cmp(a.1).then(cat.get(*a.0).full.cmp(&cat.get(*b.0).full)));
         println!("Most shared (one script helps several decks):");
-        for (i, n) in by.iter().take(15) { println!("  {:>2} decks  {}", n, cat.get(**i).full); }
+        for (i, n) in by.iter().take(15) {
+            println!("  {:>2} decks  {}", n, cat.get(**i).full);
+        }
         println!();
     }
     let mut done: BTreeSet<usize> = BTreeSet::new();
@@ -39,7 +48,14 @@ fn main() {
         let so_far = done.len() + new.len();
         if !cards_only {
             println!("{step:>2}. {} unlocks after {} new script(s) ({} total)", decks[k].0, new.len(), so_far);
-            for i in &new { println!("      {} [{}]{}", cat.get(*i).full, cat.get(*i).ctype, if uses[i] > 1 { format!("  shared by {} decks", uses[i]) } else { String::new() }); }
+            for i in &new {
+                println!(
+                    "      {} [{}]{}",
+                    cat.get(*i).full,
+                    cat.get(*i).ctype,
+                    if uses[i] > 1 { format!("  shared by {} decks", uses[i]) } else { String::new() }
+                );
+            }
         }
         queue.extend(new.iter().copied());
         done.extend(new);
@@ -47,7 +63,16 @@ fn main() {
     if cards_only {
         for (n, i) in queue.iter().enumerate() {
             let c = cat.get(*i);
-            println!("{:>3}. {} [{}] {} {}{}{}", n + 1, c.full, c.key, c.ctype, c.domains.join("/"), c.energy.map(|e| format!(" E{e}")).unwrap_or_default(), c.might.map(|m| format!(" M{m}")).unwrap_or_default());
+            println!(
+                "{:>3}. {} [{}] {} {}{}{}",
+                n + 1,
+                c.full,
+                c.key,
+                c.ctype,
+                c.domains.join("/"),
+                c.energy.map(|e| format!(" E{e}")).unwrap_or_default(),
+                c.might.map(|m| format!(" M{m}")).unwrap_or_default()
+            );
             println!("     {}", c.text.replace('\n', "\n     "));
         }
     }

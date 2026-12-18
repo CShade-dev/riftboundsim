@@ -7,7 +7,9 @@ use crate::script::Script;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-pub mod starter;
+pub mod fix1;
+pub mod fix2;
+pub mod h;
 pub mod meta1;
 pub mod meta2;
 pub mod meta3;
@@ -18,24 +20,24 @@ pub mod ogn1;
 pub mod ogn2;
 pub mod ogn3;
 pub mod ogs;
+pub mod rad1;
+pub mod rad2;
 pub mod sfd1;
 pub mod sfd2;
 pub mod sfd3;
+pub mod starter;
 pub mod unl1;
 pub mod unl2;
 pub mod ven1;
 pub mod ven2;
-pub mod rad1;
-pub mod rad2;
-pub mod fix1;
-pub mod fix2;
-pub mod h;
 
 pub struct Reg(pub HashMap<String, Script>);
 impl Reg {
     pub fn add(&mut self, name: &str, s: Script) {
         let k = norm_name(name);
-        if self.0.insert(k, s).is_some() { panic!("card scripted twice: {name}"); }
+        if self.0.insert(k, s).is_some() {
+            panic!("card scripted twice: {name}");
+        }
     }
 }
 

@@ -15,3 +15,16 @@ opt-level = 2
 [patch.crates-io]
 egui-winit = { path = "vendor/egui-winit" }
 winit = { path = "vendor/winit" }
+
+# Lints for both crates (each crate's Cargo.toml has `[lints] workspace = true`). Clippy's defaults,
+# with four lints turned off on purpose:
+[workspace.lints.clippy]
+# Drawing helpers take the painter, a rect, what to draw and how; bundling those into structs only
+# moves the argument list somewhere else.
+too_many_arguments = "allow"
+# Tuples like (rect, hit, modal) are local to one screen; a type alias for each would hide them.
+type_complexity = "allow"
+# Rule cascades list each case on its own line, even when two cases end the same way.
+if_same_then_else = "allow"
+# The engine's request/answer enums are matched all over the scripts; boxing variants adds noise.
+large_enum_variant = "allow"

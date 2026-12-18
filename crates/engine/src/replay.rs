@@ -14,38 +14,82 @@ pub const VERSION: u32 = 1;
 
 /// One input: an action, or the answer to a prompt.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Input { Act { p: usize, a: Action }, Ans { p: usize, a: Ans } }
+pub enum Input {
+    Act { p: usize, a: Action },
+    Ans { p: usize, a: Ans },
+}
 impl Input {
-    pub fn player(&self) -> usize { match self { Input::Act { p, .. } | Input::Ans { p, .. } => *p } }
+    pub fn player(&self) -> usize {
+        match self {
+            Input::Act { p, .. } | Input::Ans { p, .. } => *p,
+        }
+    }
 }
 
 /// The inputs recorded on a live game. Cloning a game does not clone its recorder: the copies
 /// the AI makes to look ahead must not add to the record.
 #[derive(Default, Debug)]
 pub struct Recorder(Option<Vec<Input>>);
-impl Clone for Recorder { fn clone(&self) -> Self { Recorder(None) } }
+impl Clone for Recorder {
+    fn clone(&self) -> Self {
+        Recorder(None)
+    }
+}
 impl Recorder {
-    pub fn start(&mut self) { self.0 = Some(vec![]); }
-    pub fn on(&self) -> bool { self.0.is_some() }
-    pub fn inputs(&self) -> &[Input] { self.0.as_deref().unwrap_or(&[]) }
-    pub(crate) fn push(&mut self, i: Input) { if let Some(v) = &mut self.0 { v.push(i); } }
+    pub fn start(&mut self) {
+        self.0 = Some(vec![]);
+    }
+    pub fn on(&self) -> bool {
+        self.0.is_some()
+    }
+    pub fn inputs(&self) -> &[Input] {
+        self.0.as_deref().unwrap_or(&[])
+    }
+    pub(crate) fn push(&mut self, i: Input) {
+        if let Some(v) = &mut self.0 {
+            v.push(i);
+        }
+    }
 }
 
 /// A deck as the replay stores it: card codes and rune domains by name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct RDeck { pub name: String, pub legend: String, pub champion: String, pub main: Vec<(String, usize)>, pub runes: Vec<(String, usize)>, pub bfs: Vec<String> }
-fn key(c: Cid) -> String { catalog().get(c.idx()).key.clone() }
-fn cid(k: &str) -> Result<Cid, String> { catalog().by_code(k).and_then(|i| catalog().cid(i)).ok_or_else(|| format!("unknown card {k}")) }
+pub struct RDeck {
+    pub name: String,
+    pub legend: String,
+    pub champion: String,
+    pub main: Vec<(String, usize)>,
+    pub runes: Vec<(String, usize)>,
+    pub bfs: Vec<String>,
+}
+fn key(c: Cid) -> String {
+    catalog().get(c.idx()).key.clone()
+}
+fn cid(k: &str) -> Result<Cid, String> {
+    catalog().by_code(k).and_then(|i| catalog().cid(i)).ok_or_else(|| format!("unknown card {k}"))
+}
 impl RDeck {
     pub fn of(d: &DeckList) -> RDeck {
-        RDeck { name: d.name.clone(), legend: key(d.legend), champion: key(d.champion), main: d.main.iter().map(|(c, n)| (key(*c), *n)).collect(),
-                runes: d.runes.iter().map(|(dm, n)| (dm.name().to_string(), *n)).collect(), bfs: d.bfs.iter().map(|c| key(*c)).collect() }
+        RDeck {
+            name: d.name.clone(),
+            legend: key(d.legend),
+            champion: key(d.champion),
+            main: d.main.iter().map(|(c, n)| (key(*c), *n)).collect(),
+            runes: d.runes.iter().map(|(dm, n)| (dm.name().to_string(), *n)).collect(),
+            bfs: d.bfs.iter().map(|c| key(*c)).collect(),
+        }
     }
     pub fn list(&self) -> Result<DeckList, String> {
         Ok(DeckList {
-            name: self.name.clone(), legend: cid(&self.legend)?, champion: cid(&self.champion)?,
+            name: self.name.clone(),
+            legend: cid(&self.legend)?,
+            champion: cid(&self.champion)?,
             main: self.main.iter().map(|(k, n)| cid(k).map(|c| (c, *n))).collect::<Result<_, _>>()?,
-            runes: self.runes.iter().map(|(d, n)| Dom::parse(d).map(|x| (x, *n)).ok_or_else(|| format!("unknown domain {d}"))).collect::<Result<_, _>>()?,
+            runes: self
+                .runes
+                .iter()
+                .map(|(d, n)| Dom::parse(d).map(|x| (x, *n)).ok_or_else(|| format!("unknown domain {d}")))
+                .collect::<Result<_, _>>()?,
             bfs: self.bfs.iter().map(|k| cid(k)).collect::<Result<_, _>>()?,
         })
     }
@@ -62,24 +106,35 @@ pub struct Replay {
     pub first: Option<usize>,
     pub inputs: Vec<Input>,
     // ---- for the list (filled in when the game is saved)
-    #[serde(default)] pub starred: bool,
-    #[serde(default)] pub winner: Option<usize>,
-    #[serde(default)] pub turns: u32,
-    #[serde(default)] pub points: Vec<i32>,
+    #[serde(default)]
+    pub starred: bool,
+    #[serde(default)]
+    pub winner: Option<usize>,
+    #[serde(default)]
+    pub turns: u32,
+    #[serde(default)]
+    pub points: Vec<i32>,
     /// AI difficulty, format and game number: "Hard · Best of 3, game 2".
-    #[serde(default)] pub label: String,
+    #[serde(default)]
+    pub label: String,
     /// Card art printings per deck: (card code, printing code).
-    #[serde(default)] pub printings: Vec<Vec<(String, String)>>,
+    #[serde(default)]
+    pub printings: Vec<Vec<(String, String)>>,
     /// Which player sat at this screen (1 when you joined a friend's game).
-    #[serde(default)] pub seat: usize,
+    #[serde(default)]
+    pub seat: usize,
     /// Which players chose their own moves (both, against a friend). Unset: whoever is named "You".
-    #[serde(default)] pub humans: Option<Vec<bool>>,
+    #[serde(default)]
+    pub humans: Option<Vec<bool>>,
     /// How it was won ("reached 8 points", "Friend conceded"...), filled in when saved.
-    #[serde(default)] pub reason: String,
+    #[serde(default)]
+    pub reason: String,
     /// Games of one Best of 3 share this (0: not part of a match / older replays).
-    #[serde(default)] pub match_id: u64,
+    #[serde(default)]
+    pub match_id: u64,
     /// 1v1 (older replays), free-for-all or 2v2; seats are in turn order.
-    #[serde(default)] pub mode: crate::game::Mode,
+    #[serde(default)]
+    pub mode: crate::game::Mode,
 }
 
 impl Replay {
@@ -87,29 +142,65 @@ impl Replay {
         Replay::with_mode(decks, &names, seed, first, when, crate::game::Mode::Duel)
     }
     /// A replay for any mode: one deck and name per seat, in turn order.
-    pub fn with_mode(decks: &[DeckList], names: &[&str], seed: u64, first: Option<usize>, when: u64, mode: crate::game::Mode) -> Replay {
+    pub fn with_mode(
+        decks: &[DeckList],
+        names: &[&str],
+        seed: u64,
+        first: Option<usize>,
+        when: u64,
+        mode: crate::game::Mode,
+    ) -> Replay {
         let n = decks.len();
-        Replay { version: VERSION, when, names: names.iter().map(|s| s.to_string()).collect(), decks: decks.iter().map(RDeck::of).collect(), seed, first,
-                 inputs: vec![], starred: false, winner: None, turns: 0, points: vec![0; n], label: String::new(), printings: vec![vec![]; n], seat: 0, humans: None, reason: String::new(), match_id: 0, mode }
+        Replay {
+            version: VERSION,
+            when,
+            names: names.iter().map(|s| s.to_string()).collect(),
+            decks: decks.iter().map(RDeck::of).collect(),
+            seed,
+            first,
+            inputs: vec![],
+            starred: false,
+            winner: None,
+            turns: 0,
+            points: vec![0; n],
+            label: String::new(),
+            printings: vec![vec![]; n],
+            seat: 0,
+            humans: None,
+            reason: String::new(),
+            match_id: 0,
+            mode,
+        }
     }
     /// The game at its start, recording.
     pub fn start(&self) -> Result<Game, String> {
         let decks = self.decks.iter().map(|d| d.list()).collect::<Result<Vec<_>, _>>()?;
         let names: Vec<&str> = self.names.iter().map(|s| s.as_str()).collect();
         let mut g = Game::with_mode(decks, &names, self.seed, self.first, self.mode);
-        if let Some(h) = &self.humans { for (i, x) in h.iter().enumerate() { if let Some(p) = g.players.get_mut(i) { p.human = *x; } } }
+        if let Some(h) = &self.humans {
+            for (i, x) in h.iter().enumerate() {
+                if let Some(p) = g.players.get_mut(i) {
+                    p.human = *x;
+                }
+            }
+        }
         g.rec.start();
         Ok(g)
     }
     /// Copy the inputs and the outcome from the finished (or abandoned) game.
     pub fn finish(&mut self, g: &Game) {
         self.inputs = g.rec.inputs().to_vec();
-        self.winner = g.winner; self.turns = g.turn_num; self.points = g.players.iter().map(|p| p.points).collect();
+        self.winner = g.winner;
+        self.turns = g.turn_num;
+        self.points = g.players.iter().map(|p| p.points).collect();
         self.reason = g.win_reason.clone();
     }
     /// Apply one input. Errors mean the input no longer fits (the rules changed since it was saved).
     pub fn apply(g: &mut Game, i: &Input) -> Result<(), String> {
-        match i { Input::Act { p, a } => g.dispatch(*p, a.clone()), Input::Ans { p, a } => g.answer(*p, a.clone()) }
+        match i {
+            Input::Act { p, a } => g.dispatch(*p, a.clone()),
+            Input::Ans { p, a } => g.answer(*p, a.clone()),
+        }
     }
     /// Every position: [0] is the start, [i] is after input i. If an input stops applying, the
     /// positions end there and the error says where.
@@ -120,14 +211,21 @@ impl Replay {
         for (k, i) in self.inputs.iter().enumerate() {
             // an answer whose action then failed leaves an error too, but the game moved on: keep going
             let before = g.rec.inputs().len();
-            let r = Replay::apply(&mut g, i);
-            if r.is_err() && g.rec.inputs().len() == before { return Ok((out, Some(format!("Input {} of {} no longer applies: {}", k + 1, self.inputs.len(), r.unwrap_err())))); }
+            if let Err(e) = Replay::apply(&mut g, i) {
+                if g.rec.inputs().len() == before {
+                    return Ok((out, Some(format!("Input {} of {} no longer applies: {e}", k + 1, self.inputs.len()))));
+                }
+            }
             out.push(g.clone());
         }
         Ok((out, None))
     }
-    pub fn to_json(&self) -> String { serde_json::to_string(self).unwrap_or_default() }
-    pub fn from_json(s: &str) -> Result<Replay, String> { serde_json::from_str(s).map_err(|e| e.to_string()) }
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+    pub fn from_json(s: &str) -> Result<Replay, String> {
+        serde_json::from_str(s).map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -142,7 +240,12 @@ mod tests {
         let mut g = r.start().unwrap();
         let pol = Policy::new(level);
         let mut steps = 0;
-        while g.winner.is_none() && steps < 4000 && g.turn_num < 60 { if !ai::ai_step_with(&mut g, [&pol, &pol]) { break; } steps += 1; }
+        while g.winner.is_none() && steps < 4000 && g.turn_num < 60 {
+            if !ai::ai_step_with(&mut g, [&pol, &pol]) {
+                break;
+            }
+            steps += 1;
+        }
         r.finish(&g);
         (r, g)
     }
@@ -173,14 +276,23 @@ mod tests {
         let decks = [DeckId::Jinx.list(), DeckId::Viktor.list()];
         let mut a = Game::with_decks(decks.clone(), ["You", "Caleb's friend"], 77, Some(0));
         let mut b = Game::with_decks(decks, ["Caleb", "You"], 77, Some(0));
-        for g in [&mut a, &mut b] { g.players[0].human = true; g.players[1].human = true; }
+        for g in [&mut a, &mut b] {
+            g.players[0].human = true;
+            g.players[1].human = true;
+        }
         assert_eq!(a.state_hash(), b.state_hash());
         let start = a.state_hash();
         a.rec.start();
         let pol = Policy::new(Level::Normal);
-        for _ in 0..60 { if a.winner.is_some() || !ai::ai_step_with(&mut a, [&pol, &pol]) { break; } }
+        for _ in 0..60 {
+            if a.winner.is_some() || !ai::ai_step_with(&mut a, [&pol, &pol]) {
+                break;
+            }
+        }
         assert_ne!(a.state_hash(), start, "moves change it");
-        for i in a.rec.inputs() { Replay::apply(&mut b, i).unwrap(); }
+        for i in a.rec.inputs() {
+            Replay::apply(&mut b, i).unwrap();
+        }
         assert_eq!(a.state_hash(), b.state_hash(), "the same moves, the same digest");
         assert_ne!(a.log.last().map(|l| &l.text), None);
     }

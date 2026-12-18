@@ -10,8 +10,16 @@ fn main() {
         for seed in 0..n {
             let (bf, tb) = goldfish::battlefields(d, seed as usize);
             let (_, g) = goldfish::play_game(d, bf, tb, seed * 31 + k as u64, seed % 2 == 0, ai::Level::Normal);
-            for l in g.log.iter().filter(|l| l.text.starts_with("Goldfish plays") || (l.text.starts_with("Goldfish") && l.text.contains("Gold token"))) {
-                if !l.text.contains("ignoring its cost") { odd += 1; if odd < 15 { println!("{} seed {seed}: {}", d.name, l.text); } }
+            for l in g.log.iter().filter(|l| {
+                l.text.starts_with("Goldfish plays")
+                    || (l.text.starts_with("Goldfish") && l.text.contains("Gold token"))
+            }) {
+                if !l.text.contains("ignoring its cost") {
+                    odd += 1;
+                    if odd < 15 {
+                        println!("{} seed {seed}: {}", d.name, l.text);
+                    }
+                }
             }
         }
     }

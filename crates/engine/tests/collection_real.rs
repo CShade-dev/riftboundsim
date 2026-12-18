@@ -30,19 +30,36 @@ fn every_card_round_trips_in_every_shape() {
     let cat = catalog();
     let mut bad = vec![];
     for (i, c) in cat.deckable() {
-        if c.is_token() { continue; }
+        if c.is_token() {
+            continue;
+        }
         let shapes = [
-            format!("3 {}", c.full), format!("3x {}", c.full), format!("{} x3", c.full), format!("{} ×3", c.full),
-            format!("x3 - {} / {}", c.key, c.full), format!("x3 - {} F / {}", c.key, c.full), format!("3 {} ({})", c.full, c.key),
-            format!("{} (Foil) x3", c.full), format!("3 {}", c.full.to_lowercase()), format!("{}\t3", c.full),
+            format!("3 {}", c.full),
+            format!("3x {}", c.full),
+            format!("{} x3", c.full),
+            format!("{} ×3", c.full),
+            format!("x3 - {} / {}", c.key, c.full),
+            format!("x3 - {} F / {}", c.key, c.full),
+            format!("3 {} ({})", c.full, c.key),
+            format!("{} (Foil) x3", c.full),
+            format!("3 {}", c.full.to_lowercase()),
+            format!("{}\t3", c.full),
         ];
         for t in shapes.iter() {
             let text = if t.contains('\t') { format!("Name\tQuantity\n{t}") } else { t.clone() };
             match parse(&text) {
                 Ok(p) if p.owned.len() == 1 && p.owned.get(&i) == Some(&3) => {}
-                other => bad.push(format!("{t:?} → {:?}", other.map(|p| p.owned.iter().map(|(k, v)| format!("{}×{v}", cat.get(*k).full)).collect::<Vec<_>>()))),
+                other => bad.push(format!(
+                    "{t:?} → {:?}",
+                    other.map(|p| p.owned.iter().map(|(k, v)| format!("{}×{v}", cat.get(*k).full)).collect::<Vec<_>>())
+                )),
             }
         }
     }
-    assert!(bad.is_empty(), "{} failures, e.g.:\n{}", bad.len(), bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} failures, e.g.:\n{}",
+        bad.len(),
+        bad.iter().take(25).cloned().collect::<Vec<_>>().join("\n")
+    );
 }

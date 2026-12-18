@@ -28,61 +28,153 @@ const SITEMAP: &str = "https://playriftbound.com/en-us/sitemap_loc.xml";
 const MAX_ARTICLES: usize = 16;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Article { pub url: String, pub event: String, pub date: String, pub decks: usize }
+pub struct Article {
+    pub url: String,
+    pub event: String,
+    pub date: String,
+    pub decks: usize,
+}
 
 /// One legend's Best-of from one article.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Rec { pub event: String, pub date: String, pub url: String, pub player: String, pub detail: String, pub code: String }
+pub struct Rec {
+    pub event: String,
+    pub date: String,
+    pub url: String,
+    pub player: String,
+    pub detail: String,
+    pub code: String,
+}
 
 #[derive(Serialize, Deserialize, Default)]
-struct Cache { fetched: u64, articles: Vec<Article>, found: Vec<Rec>, #[serde(default)] report: Vec<SourceReport> }
+struct Cache {
+    fetched: u64,
+    articles: Vec<Article>,
+    found: Vec<Rec>,
+    #[serde(default)]
+    report: Vec<SourceReport>,
+}
 
 #[derive(Default)]
-struct State { cache: Cache, running: bool, progress: (usize, usize), error: Option<String>, loaded: bool, tried: u64 }
+struct State {
+    cache: Cache,
+    running: bool,
+    progress: (usize, usize),
+    error: Option<String>,
+    loaded: bool,
+    tried: u64,
+}
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-fn st() -> &'static Mutex<State> { STATE.get_or_init(|| Mutex::new(State::default())) }
+fn st() -> &'static Mutex<State> {
+    STATE.get_or_init(|| Mutex::new(State::default()))
+}
 
 /// Load the cache (once) and re-read in the background if it's missing or a day old.
 pub fn ensure() {
     let mut s = st().lock().unwrap();
     if !s.loaded {
         s.loaded = true;
-        if let Some(c) = std::fs::read_to_string(net::cache_path(FILE)).ok().and_then(|t| serde_json::from_str::<Cache>(&t).ok()) { s.cache = c; }
+        if let Some(c) =
+            std::fs::read_to_string(net::cache_path(FILE)).ok().and_then(|t| serde_json::from_str::<Cache>(&t).ok())
+        {
+            s.cache = c;
+        }
     }
     let now = net::now();
-    if !s.running && (s.error.is_none() || now.saturating_sub(s.tried) > 3600) && now.saturating_sub(s.cache.fetched) > MAX_AGE && !cfg!(test) { s.running = true; s.tried = now; drop(s); spawn(); }
+    if !s.running
+        && (s.error.is_none() || now.saturating_sub(s.tried) > 3600)
+        && now.saturating_sub(s.cache.fetched) > MAX_AGE
+        && !cfg!(test)
+    {
+        s.running = true;
+        s.tried = now;
+        drop(s);
+        spawn();
+    }
 }
-pub fn refresh() { let mut s = st().lock().unwrap(); if s.running { return; } s.running = true; s.error = None; s.tried = net::now(); drop(s); spawn(); }
+pub fn refresh() {
+    let mut s = st().lock().unwrap();
+    if s.running {
+        return;
+    }
+    s.running = true;
+    s.error = None;
+    s.tried = net::now();
+    drop(s);
+    spawn();
+}
 
 fn spawn() {
     std::thread::spawn(|| {
-        let r = crawl(&|u| net::fetch(u), &|done, of| { st().lock().unwrap().progress = (done, of); });
+        let r = crawl(&|u| net::fetch(u), &|done, of| {
+            st().lock().unwrap().progress = (done, of);
+        });
         let mut s = st().lock().unwrap();
-        s.running = false; s.progress = (0, 0);
+        s.running = false;
+        s.progress = (0, 0);
         match r {
-            Ok(c) => { net::write_cache(FILE, &serde_json::to_string(&c).unwrap_or_default()); s.cache = c; s.error = None; }
-            Err((e, report)) => { s.error = Some(e); s.cache.report = report; }
+            Ok(c) => {
+                net::write_cache(FILE, &serde_json::to_string(&c).unwrap_or_default());
+                s.cache = c;
+                s.error = None;
+            }
+            Err((e, report)) => {
+                s.error = Some(e);
+                s.cache.report = report;
+            }
         }
     });
 }
 
 /// (Best-of lists read, when, reading now, (done, of), the last error)
-pub fn status() -> (usize, u64, bool, (usize, usize), Option<String>) { let s = st().lock().unwrap(); (s.cache.found.len(), s.cache.fetched, s.running, s.progress, s.error.clone()) }
-pub fn articles() -> Vec<Article> { st().lock().unwrap().cache.articles.clone() }
-pub fn report() -> Vec<SourceReport> { st().lock().unwrap().cache.report.clone() }
+pub fn status() -> (usize, u64, bool, (usize, usize), Option<String>) {
+    let s = st().lock().unwrap();
+    (s.cache.found.len(), s.cache.fetched, s.running, s.progress, s.error.clone())
+}
+pub fn articles() -> Vec<Article> {
+    st().lock().unwrap().cache.articles.clone()
+}
+pub fn report() -> Vec<SourceReport> {
+    st().lock().unwrap().cache.report.clone()
+}
 
 /// The Best-of lists read, newest article first.
 pub fn found() -> Vec<Found> {
-    st().lock().unwrap().cache.found.iter().filter_map(|r| decks::import(&r.code).ok().map(|im| Found { event: r.event.clone(), date: r.date.clone(), url: r.url.clone(), player: r.player.clone(), detail: r.detail.clone(), deck: im.deck })).collect()
+    st().lock()
+        .unwrap()
+        .cache
+        .found
+        .iter()
+        .filter_map(|r| {
+            decks::import(&r.code).ok().map(|im| Found {
+                event: r.event.clone(),
+                date: r.date.clone(),
+                url: r.url.clone(),
+                player: r.player.clone(),
+                detail: r.detail.clone(),
+                deck: im.deck,
+            })
+        })
+        .collect()
 }
 
 /// The Piltover Archive decks read for the deck builder, in the site's (trending) order.
 pub fn community() -> Vec<Community> {
     let (n, fetched, ..) = webdecks::status();
     let date = ymd(fetched);
-    (0..n).filter_map(webdecks::deck).filter(|(w, _)| w.source == webdecks::PA_NAME)
-        .map(|(w, d)| Community { title: w.title, author: String::new(), url: w.url, detail: "trending on Piltover Archive".into(), date: date.clone(), deck: d }).collect()
+    (0..n)
+        .filter_map(webdecks::deck)
+        .filter(|(w, _)| w.source == webdecks::PA_NAME)
+        .map(|(w, d)| Community {
+            title: w.title,
+            author: String::new(),
+            url: w.url,
+            detail: "trending on Piltover Archive".into(),
+            date: date.clone(),
+            deck: d,
+        })
+        .collect()
 }
 
 /// Scenes and tests: articles as if read, made from the bundled Best-of lists.
@@ -90,16 +182,46 @@ pub fn demo() {
     let mut s = st().lock().unwrap();
     s.loaded = true;
     let b = rb_engine::top::bundled();
-    let found: Vec<Rec> = b.iter().filter(|e| e.best_of()).map(|e| Rec { event: e.event.clone(), date: e.date.clone(), url: e.url.clone(), player: e.player.clone(), detail: e.detail.clone(), code: e.code.clone() }).collect();
+    let found: Vec<Rec> = b
+        .iter()
+        .filter(|e| e.best_of())
+        .map(|e| Rec {
+            event: e.event.clone(),
+            date: e.date.clone(),
+            url: e.url.clone(),
+            player: e.player.clone(),
+            detail: e.detail.clone(),
+            code: e.code.clone(),
+        })
+        .collect();
     let mut arts: Vec<Article> = vec![];
-    for r in &found { match arts.iter_mut().find(|a| a.url == r.url) { Some(a) => a.decks += 1, None => arts.push(Article { url: r.url.clone(), event: r.event.clone(), date: r.date.clone(), decks: 1 }) } }
+    for r in &found {
+        match arts.iter_mut().find(|a| a.url == r.url) {
+            Some(a) => a.decks += 1,
+            None => arts.push(Article { url: r.url.clone(), event: r.event.clone(), date: r.date.clone(), decks: 1 }),
+        }
+    }
     arts.sort_by(|a, b| b.date.cmp(&a.date));
-    s.cache = Cache { fetched: net::now(), report: vec![SourceReport { name: NAME.into(), ok: true, decks: found.len(), requests: arts.len() + 1, note: format!("{} articles, {} Best-of lists", arts.len(), found.len()), detail: vec![] }], articles: arts, found };
+    s.cache = Cache {
+        fetched: net::now(),
+        report: vec![SourceReport {
+            name: NAME.into(),
+            ok: true,
+            decks: found.len(),
+            requests: arts.len() + 1,
+            note: format!("{} articles, {} Best-of lists", arts.len(), found.len()),
+            detail: vec![],
+        }],
+        articles: arts,
+        found,
+    };
 }
 
 /// "2026-12-04" from a Unix time (UTC).
 pub fn ymd(t: u64) -> String {
-    if t == 0 { return String::new(); }
+    if t == 0 {
+        return String::new();
+    }
     let z = (t / 86_400) as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -118,13 +240,28 @@ pub fn ymd(t: u64) -> String {
 fn articles_in(xml: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for chunk in xml.split("<url>").skip(1) {
-        let tag = |t: &str| chunk.find(&format!("<{t}>")).and_then(|a| chunk[a + t.len() + 2..].find(&format!("</{t}>")).map(|b| chunk[a + t.len() + 2..a + t.len() + 2 + b].trim().to_string()));
+        let tag = |t: &str| {
+            chunk.find(&format!("<{t}>")).and_then(|a| {
+                chunk[a + t.len() + 2..]
+                    .find(&format!("</{t}>"))
+                    .map(|b| chunk[a + t.len() + 2..a + t.len() + 2 + b].trim().to_string())
+            })
+        };
         let Some(loc) = tag("loc") else { continue };
         let slug = loc.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_lowercase();
         // "los-angeles-top-decks", "best-ofs-for-the-european-championship", "the-best-decks-out-of-bologna"
-        if !(slug.contains("top-decks") || slug.contains("best-decks") || slug.starts_with("best-ofs") || slug.starts_with("best-of-") || slug.contains("-best-ofs")) { continue; }
+        if !(slug.contains("top-decks")
+            || slug.contains("best-decks")
+            || slug.starts_with("best-ofs")
+            || slug.starts_with("best-of-")
+            || slug.contains("-best-ofs"))
+        {
+            continue;
+        }
         let date: String = tag("lastmod").unwrap_or_default().chars().take(10).collect();
-        if !out.iter().any(|x| x.0 == loc) { out.push((loc, date)); }
+        if !out.iter().any(|x| x.0 == loc) {
+            out.push((loc, date));
+        }
     }
     out.sort_by(|a, b| b.1.cmp(&a.1));
     out
@@ -132,24 +269,71 @@ fn articles_in(xml: &str) -> Vec<(String, String)> {
 
 /// "RQ Los Angeles", "European Championship" from the article's heading.
 fn event_of(html: &str, url: &str) -> String {
-    let inner = |t: &str| html.find(&format!("<{t}")).and_then(|a| html[a..].find('>').map(|b| a + b + 1)).and_then(|s| html[s..].find(&format!("</{t}>")).map(|e| strip_tags(&html[s..s + e])));
-    let mut h = inner("h1").filter(|t| !t.trim().is_empty()).or_else(|| inner("title").map(|t| t.split(" | ").next().unwrap_or("").to_string())).unwrap_or_default();
+    let inner = |t: &str| {
+        html.find(&format!("<{t}"))
+            .and_then(|a| html[a..].find('>').map(|b| a + b + 1))
+            .and_then(|s| html[s..].find(&format!("</{t}>")).map(|e| strip_tags(&html[s..s + e])))
+    };
+    let mut h = inner("h1")
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| inner("title").map(|t| t.split(" | ").next().unwrap_or("").to_string()))
+        .unwrap_or_default();
     h = webdecks::decode(h.trim()).replace('’', "'");
     if h.is_empty() {
         let slug = url.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-        h = slug.replace("-top-decks", "").split('-').map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).collect::<Vec<_>>().join(" ");
+        h = slug
+            .replace("-top-decks", "")
+            .split('-')
+            .map(|w| {
+                let mut c = w.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
     }
-    if let Some((_, b)) = h.rsplit_once(": ") { h = b.to_string(); }
-    for suf in ["'s Top Decks", "' Top Decks", "s' Top Decks", " Top Decks"] { if let Some(x) = h.strip_suffix(suf) { h = x.to_string(); break; } }
-    for pre in ["The Best Decks out of ", "The Best Decks Out of ", "Best Decks out of ", "Best Ofs for the ", "Best-Ofs for the ", "Best Of the ", "Best-ofs for the ", "Best ofs for the ", "RQ "] { if let Some(x) = h.strip_prefix(pre) { h = x.to_string(); } }
+    if let Some((_, b)) = h.rsplit_once(": ") {
+        h = b.to_string();
+    }
+    for suf in ["'s Top Decks", "' Top Decks", "s' Top Decks", " Top Decks"] {
+        if let Some(x) = h.strip_suffix(suf) {
+            h = x.to_string();
+            break;
+        }
+    }
+    for pre in [
+        "The Best Decks out of ",
+        "The Best Decks Out of ",
+        "Best Decks out of ",
+        "Best Ofs for the ",
+        "Best-Ofs for the ",
+        "Best Of the ",
+        "Best-ofs for the ",
+        "Best ofs for the ",
+        "RQ ",
+    ] {
+        if let Some(x) = h.strip_prefix(pre) {
+            h = x.to_string();
+        }
+    }
     let h = h.trim().to_string();
-    if h.to_lowercase().contains("championship") || h.to_lowercase().contains("worlds") { h } else { format!("RQ {h}") }
+    if h.to_lowercase().contains("championship") || h.to_lowercase().contains("worlds") {
+        h
+    } else {
+        format!("RQ {h}")
+    }
 }
 
 fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
-    for c in s.chars() { match c { '<' => in_tag = true, '>' => in_tag = false, c if !in_tag => out.push(c), _ => {} } }
+    for c in s.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
     out
 }
 
@@ -159,9 +343,17 @@ fn drop_between(s: &str, open: &str, close: &str) -> String {
     let mut i = 0;
     while let Some(a) = low[i..].find(open) {
         out.push_str(&s[i..i + a]);
-        match low[i + a..].find(close) { Some(b) => i = i + a + b + close.len(), None => { i = s.len(); break; } }
+        match low[i + a..].find(close) {
+            Some(b) => i = i + a + b + close.len(),
+            None => {
+                i = s.len();
+                break;
+            }
+        }
     }
-    if i < s.len() { out.push_str(&s[i..]); }
+    if i < s.len() {
+        out.push_str(&s[i..]);
+    }
     out
 }
 
@@ -174,35 +366,78 @@ fn html_lines(html: &str) -> Vec<String> {
     while let Some(a) = low[i..].find('<') {
         t.push_str(&s[i..i + a]);
         let start = i + a;
-        let Some(b) = low[start..].find('>') else { i = s.len(); break };
+        let Some(b) = low[start..].find('>') else {
+            i = s.len();
+            break;
+        };
         let tag = &low[start + 1..start + b];
         let name: String = tag.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-        if matches!(name.as_str(), "br" | "p" | "div" | "td" | "th" | "tr" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "section" | "article") { t.push('\n'); }
+        if matches!(
+            name.as_str(),
+            "br" | "p"
+                | "div"
+                | "td"
+                | "th"
+                | "tr"
+                | "li"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "table"
+                | "section"
+                | "article"
+        ) {
+            t.push('\n');
+        }
         i = start + b + 1;
     }
-    if i < s.len() { t.push_str(&s[i..]); }
+    if i < s.len() {
+        t.push_str(&s[i..]);
+    }
     t.lines().map(|l| webdecks::decode(l.trim()).trim().to_string()).filter(|l| !l.is_empty()).collect()
 }
 
 /// One deck from an article.
 #[derive(Clone, Debug)]
-struct Block { player: String, rank: Option<(u32, u32)>, overall: Option<u32>, deck: Deck }
+struct Block {
+    player: String,
+    rank: Option<(u32, u32)>,
+    overall: Option<u32>,
+    deck: Deck,
+}
 
-fn numbers(s: &str) -> Vec<u32> { s.split(|c: char| !c.is_ascii_digit()).filter_map(|w| w.parse().ok()).collect() }
+fn numbers(s: &str) -> Vec<u32> {
+    s.split(|c: char| !c.is_ascii_digit()).filter_map(|w| w.parse().ok()).collect()
+}
 
 /// A deck from one table's (or one stretch's) lines.
 fn read_block(lines: &[String]) -> Option<Block> {
     let low: Vec<String> = lines.iter().map(|l| l.to_lowercase()).collect();
-    let start = low.iter().position(|l| (l.starts_with("legend:") || l == "legend") && !l.starts_with("legend rank"))?;
+    let start =
+        low.iter().position(|l| (l.starts_with("legend:") || l == "legend") && !l.starts_with("legend rank"))?;
     let text = lines[start..].join("\n");
     let im = decks::import(&text).ok()?;
-    if im.deck.legend.is_none() || im.deck.main_count() < 30 { return None; }
+    if im.deck.legend.is_none() || im.deck.main_count() < 30 {
+        return None;
+    }
     let ri = low[..start].iter().position(|l| l.starts_with("legend rank"));
-    let rank = ri.and_then(|k| { let n = numbers(&lines[k]); (n.len() >= 2).then(|| (n[0], n[1])).or_else(|| n.first().map(|&r| (r, 0))) });
-    let overall = low[..start].iter().position(|l| l.starts_with("overall")).and_then(|k| numbers(&lines[k]).first().copied());
+    let rank = ri.and_then(|k| {
+        let n = numbers(&lines[k]);
+        (n.len() >= 2).then(|| (n[0], n[1])).or_else(|| n.first().map(|&r| (r, 0)))
+    });
+    let overall =
+        low[..start].iter().position(|l| l.starts_with("overall")).and_then(|k| numbers(&lines[k]).first().copied());
     // the player is the line just before the rank (or the first line of the block)
-    let label = |l: &str| l.contains(':') || l.to_lowercase().starts_with("legend") || l.to_lowercase().starts_with("overall");
-    let player = match ri { Some(k) => lines[..k].iter().rev().find(|l| !label(l)).cloned(), None => lines[..start].iter().find(|l| !label(l)).cloned() }.unwrap_or_default();
+    let label =
+        |l: &str| l.contains(':') || l.to_lowercase().starts_with("legend") || l.to_lowercase().starts_with("overall");
+    let player = match ri {
+        Some(k) => lines[..k].iter().rev().find(|l| !label(l)).cloned(),
+        None => lines[..start].iter().find(|l| !label(l)).cloned(),
+    }
+    .unwrap_or_default();
     Some(Block { player, rank, overall, deck: im.deck })
 }
 
@@ -215,16 +450,27 @@ fn blocks(html: &str) -> Vec<Block> {
     while let Some(a) = low[i..].find("<table") {
         let s = i + a;
         let e = low[s..].find("</table>").map(|b| s + b + 8).unwrap_or(low.len());
-        if let Some(b) = read_block(&html_lines(&html[s..e])) { out.push(b); }
+        if let Some(b) = read_block(&html_lines(&html[s..e])) {
+            out.push(b);
+        }
         i = e;
     }
-    if !out.is_empty() { return out; }
+    if !out.is_empty() {
+        return out;
+    }
     // no tables: split the page's text at each "Legend Rank" (taking the player line with it)
     let lines = html_lines(html);
-    let marks: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.to_lowercase().starts_with("legend rank")).map(|(k, _)| k.saturating_sub(1)).collect();
+    let marks: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.to_lowercase().starts_with("legend rank"))
+        .map(|(k, _)| k.saturating_sub(1))
+        .collect();
     for (j, &m) in marks.iter().enumerate() {
         let end = marks.get(j + 1).copied().unwrap_or(lines.len());
-        if let Some(b) = read_block(&lines[m..end]) { out.push(b); }
+        if let Some(b) = read_block(&lines[m..end]) {
+            out.push(b);
+        }
     }
     out
 }
@@ -235,45 +481,98 @@ fn article_recs(html: &str, url: &str, date: &str) -> (String, Vec<Rec>) {
     let mut bl = blocks(html);
     if bl.is_empty() && html.contains("\\u003c") {
         // the article only in the page's embedded data (escaped HTML)
-        let un = html.replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&").replace("\\\"", "\"").replace("\\n", "\n").replace("\\/", "/");
+        let un = html
+            .replace("\\u003c", "<")
+            .replace("\\u003e", ">")
+            .replace("\\u0026", "&")
+            .replace("\\\"", "\"")
+            .replace("\\n", "\n")
+            .replace("\\/", "/");
         bl = blocks(&un);
     }
     let mut recs: Vec<Rec> = vec![];
     let mut seen: Vec<usize> = vec![];
     let pick = |b: &Block| b.deck.legend.unwrap();
-    for b in bl.iter().filter(|b| b.rank.map_or(false, |r| r.0 == 1)).chain(bl.iter()) {
+    for b in bl.iter().filter(|b| b.rank.is_some_and(|r| r.0 == 1)).chain(bl.iter()) {
         let l = pick(b);
-        if seen.contains(&l) { continue; }
+        if seen.contains(&l) {
+            continue;
+        }
         seen.push(l);
         let Ok(code) = b.deck.to_code() else { continue };
         let mut detail = vec![];
-        if let Some((r, of)) = b.rank { detail.push(if of > 0 { format!("Legend rank {r} of {of}") } else { format!("Legend rank {r}") }); }
-        if let Some(o) = b.overall { detail.push(format!("#{o} overall")); }
-        recs.push(Rec { event: event.clone(), date: date.to_string(), url: url.to_string(), player: b.player.clone(), detail: detail.join(" · "), code });
+        if let Some((r, of)) = b.rank {
+            detail.push(if of > 0 { format!("Legend rank {r} of {of}") } else { format!("Legend rank {r}") });
+        }
+        if let Some(o) = b.overall {
+            detail.push(format!("#{o} overall"));
+        }
+        recs.push(Rec {
+            event: event.clone(),
+            date: date.to_string(),
+            url: url.to_string(),
+            player: b.player.clone(),
+            detail: detail.join(" · "),
+            code,
+        });
     }
     (event, recs)
 }
 
-fn crawl(fetch: &dyn Fn(&str) -> Result<Got, String>, progress: &dyn Fn(usize, usize)) -> Result<Cache, (String, Vec<SourceReport>)> {
+fn crawl(
+    fetch: &dyn Fn(&str) -> Result<Got, String>,
+    progress: &dyn Fn(usize, usize),
+) -> Result<Cache, (String, Vec<SourceReport>)> {
     let mut r = SourceReport { name: NAME.into(), ..Default::default() };
-    let fail = |r: SourceReport| { let why = r.note.clone(); Err((why, vec![r])) };
-    let xml = match webdecks::get(fetch, SITEMAP, &mut r) { Ok(x) => x, Err(e) => { r.note = e; return fail(r); } };
+    let fail = |r: SourceReport| {
+        let why = r.note.clone();
+        Err((why, vec![r]))
+    };
+    let xml = match webdecks::get(fetch, SITEMAP, &mut r) {
+        Ok(x) => x,
+        Err(e) => {
+            r.note = e;
+            return fail(r);
+        }
+    };
     let list = articles_in(&xml);
-    if list.is_empty() { r.note = "playriftbound.com: the site map lists no Top Decks articles (the site may have changed)".into(); return fail(r); }
+    if list.is_empty() {
+        r.note = "playriftbound.com: the site map lists no Top Decks articles (the site may have changed)".into();
+        return fail(r);
+    }
     let todo: Vec<(String, String)> = list.into_iter().take(MAX_ARTICLES).collect();
     let (mut arts, mut found) = (vec![], vec![]);
     for (k, (url, date)) in todo.iter().enumerate() {
         webdecks::pause(false);
         match webdecks::get(fetch, url, &mut r) {
-            Ok(h) => { let (event, recs) = article_recs(&h, url, date); arts.push(Article { url: url.clone(), event, date: date.clone(), decks: recs.len() }); found.extend(recs); }
-            Err(e) => { r.note = e; if k == 0 { return fail(r); } break; }
+            Ok(h) => {
+                let (event, recs) = article_recs(&h, url, date);
+                arts.push(Article { url: url.clone(), event, date: date.clone(), decks: recs.len() });
+                found.extend(recs);
+            }
+            Err(e) => {
+                r.note = e;
+                if k == 0 {
+                    return fail(r);
+                }
+                break;
+            }
         }
         progress(k + 1, todo.len());
     }
     r.decks = found.len();
     r.ok = !found.is_empty();
-    if !r.ok { r.note = format!("playriftbound.com: {} article{} read but no deck lists found in them (the page layout may have changed)", arts.len(), if arts.len() == 1 { "" } else { "s" }); return fail(r); }
-    if r.note.is_empty() { r.note = format!("{} articles, {} Best-of lists", arts.len(), found.len()); }
+    if !r.ok {
+        r.note = format!(
+            "playriftbound.com: {} article{} read but no deck lists found in them (the page layout may have changed)",
+            arts.len(),
+            if arts.len() == 1 { "" } else { "s" }
+        );
+        return fail(r);
+    }
+    if r.note.is_empty() {
+        r.note = format!("{} articles, {} Best-of lists", arts.len(), found.len());
+    }
     Ok(Cache { fetched: net::now(), articles: arts, found, report: vec![r] })
 }
 
@@ -288,25 +587,52 @@ mod tests {
             let d = e.deck();
             let c = rb_engine::catalog::catalog();
             let line = |i: usize, n: u32| format!("{n} {}<br> ", c.get(i).full.replace('\'', "&#39;"));
-            let mut left = format!("<strong>Legend:</strong> <br>{}<strong>Champion:</strong> <br>{}<strong>Main Deck:</strong> <br>", line(d.legend.unwrap(), 1), line(d.champion.unwrap(), 1));
-            for &(i, n) in &d.main { let n = if Some(i) == d.champion { n - 1 } else { n }; if n > 0 { left += &line(i, n); } }
+            let mut left = format!(
+                "<strong>Legend:</strong> <br>{}<strong>Champion:</strong> <br>{}<strong>Main Deck:</strong> <br>",
+                line(d.legend.unwrap(), 1),
+                line(d.champion.unwrap(), 1)
+            );
+            for &(i, n) in &d.main {
+                let n = if Some(i) == d.champion { n - 1 } else { n };
+                if n > 0 {
+                    left += &line(i, n);
+                }
+            }
             let mut right = "<strong>Battlefields:</strong> <br>".to_string();
-            for &b in &d.bfs { right += &line(b, 1); }
+            for &b in &d.bfs {
+                right += &line(b, 1);
+            }
             right += "<strong>Rune Pool:</strong> <br>";
-            for &(i, n) in &d.runes { right += &line(i, n); }
-            if !d.side.is_empty() { right += "<strong>Sideboard:</strong> <br>"; for &(i, n) in &d.side { right += &line(i, n); } }
+            for &(i, n) in &d.runes {
+                right += &line(i, n);
+            }
+            if !d.side.is_empty() {
+                right += "<strong>Sideboard:</strong> <br>";
+                for &(i, n) in &d.side {
+                    right += &line(i, n);
+                }
+            }
             h += &format!("<table><thead><tr><th><img src=\"x.png\" alt=\"\"></th><th></th></tr></thead><tbody><tr><td>{player}<br><strong>Legend Rank:</strong> {rank} <br><strong>Overall Ranking:</strong> #12</td><td></td></tr><tr><td>{left}</td><td>{right}</td></tr></tbody></table> ");
         }
         h + "</body></html>"
     }
 
-    fn top(name: &str) -> &'static rb_engine::top::TopDeck { rb_engine::top::bundled().iter().find(|e| e.legend.starts_with(name)).unwrap() }
+    fn top(name: &str) -> &'static rb_engine::top::TopDeck {
+        rb_engine::top::bundled().iter().find(|e| e.legend.starts_with(name)).unwrap()
+    }
 
     #[test]
     fn reads_an_article_laid_out_like_riots() {
         let (kai, azir) = (top("Kai'Sa"), top("Azir"));
-        let html = article("Los Angeles' Top Decks", &[("Someone", "2/40", kai), ("MICE Squirtle", "1/79", azir), ("Best Kai", "1/40", kai)]);
-        let (event, recs) = article_recs(&html, "https://playriftbound.com/en-us/news/organizedplay/los-angeles-top-decks/", "2026-09-30");
+        let html = article(
+            "Los Angeles' Top Decks",
+            &[("Someone", "2/40", kai), ("MICE Squirtle", "1/79", azir), ("Best Kai", "1/40", kai)],
+        );
+        let (event, recs) = article_recs(
+            &html,
+            "https://playriftbound.com/en-us/news/organizedplay/los-angeles-top-decks/",
+            "2026-09-30",
+        );
         assert_eq!(event, "RQ Los Angeles");
         assert_eq!(recs.len(), 2, "one per legend");
         let k = recs.iter().find(|r| r.player == "Best Kai").expect("the rank 1 Kai'Sa wins over the first one");
@@ -319,7 +645,9 @@ mod tests {
 
     #[test]
     fn reads_the_text_when_there_are_no_tables() {
-        let html = article("Vegas' Top Decks", &[("Player One", "1 / 8 players", top("Garen"))]).replace("<table", "<div").replace("</table>", "</div>");
+        let html = article("Vegas' Top Decks", &[("Player One", "1 / 8 players", top("Garen"))])
+            .replace("<table", "<div")
+            .replace("</table>", "</div>");
         let (event, recs) = article_recs(&html, "https://playriftbound.com/x/vegas-top-decks/", "2026-03-04");
         assert_eq!(event, "RQ Vegas");
         assert_eq!(recs.len(), 1);
@@ -330,9 +658,11 @@ mod tests {
     #[test]
     fn reads_an_article_only_in_embedded_data() {
         let real = article("Hartford's Top Decks", &[("TinyGuy", "1/39", top("Vex"))]);
-        let body = real.split("<body>").nth(1).unwrap().replace('<', "\\u003c").replace('>', "\\u003e").replace('"', "\\\"");
+        let body =
+            real.split("<body>").nth(1).unwrap().replace('<', "\\u003c").replace('>', "\\u003e").replace('"', "\\\"");
         let html = format!("<html><head><title>Hartford's Top Decks | Riftbound</title></head><body><div id=root></div><script>self.__next_f.push([1,\"{body}\"])</script></body></html>");
-        let (event, recs) = article_recs(&html, "https://playriftbound.com/en-us/news/hartfords-top-decks/", "2026-06-24");
+        let (event, recs) =
+            article_recs(&html, "https://playriftbound.com/en-us/news/hartfords-top-decks/", "2026-06-24");
         assert_eq!(event, "RQ Hartford");
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].player, "TinyGuy");
@@ -368,7 +698,10 @@ mod tests {
 <url><loc>https://playriftbound.com/en-us/news/organizedplay/the-best-decks-out-of-bologna/</loc><lastmod>2026-02-25T17:00:00.000Z</lastmod></url>
 </urlset>"#;
         let a = articles_in(xml);
-        assert_eq!(a.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["2026-11-11", "2026-09-30", "2026-03-04", "2026-02-25"]);
+        assert_eq!(
+            a.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(),
+            ["2026-11-11", "2026-09-30", "2026-03-04", "2026-02-25"]
+        );
         assert!(a[0].0.ends_with("best-ofs-for-the-european-championship/"));
     }
 
@@ -378,7 +711,15 @@ mod tests {
         let a = article("A's Top Decks", &[("P1", "1/2", top("Jinx"))]);
         let b = article("B's Top Decks", &[("P2", "1/3", top("Ahri"))]);
         let fetch = |u: &str| -> Result<Got, String> {
-            let body = if u == SITEMAP { xml.clone() } else if u.contains("/a-top") { a.clone() } else if u.contains("/b-top") { b.clone() } else { return Ok(Got { status: 404, ..Default::default() }) };
+            let body = if u == SITEMAP {
+                xml.clone()
+            } else if u.contains("/a-top") {
+                a.clone()
+            } else if u.contains("/b-top") {
+                b.clone()
+            } else {
+                return Ok(Got { status: 404, ..Default::default() });
+            };
             Ok(Got { status: 200, body, ..Default::default() })
         };
         let c = crawl(&fetch, &|_, _| {}).unwrap();
@@ -386,7 +727,8 @@ mod tests {
         assert_eq!(c.found.len(), 2);
         assert!(c.report[0].ok && c.report[0].note.contains("2 articles"));
         // turned away at the site map: said plainly
-        let refuse = |_: &str| -> Result<Got, String> { Ok(Got { status: 403, body: "no".into(), ..Default::default() }) };
+        let refuse =
+            |_: &str| -> Result<Got, String> { Ok(Got { status: 403, body: "no".into(), ..Default::default() }) };
         let (why, rep) = crawl(&refuse, &|_, _| {}).err().unwrap();
         assert!(why.contains("refused the request (403)"), "{why}");
         assert!(!rep[0].ok);
