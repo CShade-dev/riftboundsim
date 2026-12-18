@@ -1,12 +1,14 @@
 # Riftbound Practice Sim (Rust)
 
+[![Tests](https://github.com/CShade-dev/riftboundsim/actions/workflows/ci.yml/badge.svg)](https://github.com/CShade-dev/riftboundsim/actions/workflows/ci.yml)
+
 A native desktop simulator for the Riftbound TCG, for practicing against an AI. The rules engine enforces the official Core Rules, so the game plays like a game and not a tabletop sandbox. Only legal plays light up, runes are paid for you, and priority passes on its own when you have nothing to respond with.
 
 Current scope: 1v1 Duel, first to 8 points. Every card from all six sets (Origins through Radiance) is in the bundled card data, and you can import any deck. Every card in all six sets is fully scripted and playable. The rules judgement calls are listed in [docs/RULINGS.md](docs/RULINGS.md), and [docs/SCRIPTING.md](docs/SCRIPTING.md) explains the scripting.
 
 ![Board](docs/screenshots/board.png)
 
-The look follows the official Riftbound style (rift teal, hextech gold, domain colours, one orange action). Design notes and measured contrast: [docs/DESIGN.md](docs/DESIGN.md).
+Every screen sits on a play table: a dark cloth mat, battlefields painted with their own art, runes as cards that turn sideways when spent, deck and trash as piles. Cards travel between zones instead of jumping, hits shake, the dead burn away, and points fly to the score. Design notes and measured contrast: [docs/DESIGN.md](docs/DESIGN.md).
 
 ![Menu](docs/screenshots/menu.png)
 
@@ -335,7 +337,7 @@ Not in this version: chat at a table, the 2v2 rule that lets a teammate play spe
 
 ## Sound
 
-Every sound is made by the app itself (short synthesized tones and noise), so there's nothing to license. You'll hear cards played (units, spells and gear each sound different), draws, runes, moves, hiding, hits, deaths, combat starting, scoring, conquering, the start of each turn, winning and losing, button clicks, and in the Sealed League a pack tearing, cards flipping and the reveal of a Rare, an Epic or a foil.
+The sounds are real card-table recordings (cards sliding and landing, chips, impacts) from Kenney's free CC0 packs, built into the app by `tools/build_sounds.sh`; most have a few takes that rotate. You'll hear cards played (units, spells and gear each sound different), draws, runes, moves, hiding, hits, deaths, combat starting, scoring, conquering, the start of each turn, winning and losing, button clicks, and in the Sealed League a pack tearing, cards flipping and the reveal of a Rare, an Epic or a foil.
 
 - **Volume and mute:** the speaker in the top-right corner of the menu mutes, and the five bars next to it set the volume. In a game, the speaker at the top of the side panel mutes. The setting is saved.
 - **Your own sounds:** put a file named after a sound in the `sounds` folder inside the app's data folder (next to `decks.json`). It can be wav, ogg, mp3 or flac, and it replaces that sound the next time the app starts. The names are `click`, `draw`, `play_unit`, `play_spell`, `play_gear`, `hide`, `move`, `hit`, `die`, `combat`, `score`, `conquer`, `your_turn`, `their_turn`, `win`, `lose`, `error`, `rune`, `pack_tear`, `card_flip`, `reveal_rare`, `reveal_epic` and `reveal_foil`. A file that won't play is skipped, and the built-in sound plays instead.
@@ -363,6 +365,8 @@ cargo test --release                              # 166 engine tests (rules, fre
 cargo run --release --example sim -- 500 # 500 AI-vs-AI games; fails if any game stalls
 ```
 
+Every push runs the same checks on GitHub ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and the whole test suite. Formatting follows `rustfmt.toml`; the four clippy lints turned off on purpose are listed, with reasons, in the root `Cargo.toml`.
+
 ## Layout
 
 ```
@@ -385,7 +389,11 @@ crates/engine     rb_engine: rules engine, cards, decks, AI
   tests/rules.rs  rule-by-rule tests (Core Rules numbers in the names)
   tests/multi.rs  free-for-all and 2v2: setup, turns, teams, scoring, conceding, many AI games
 crates/desktop    riftbound: the egui/eframe desktop app
-  src/app.rs      game screen: layout, input, prompts, AI pacing, effects
+  src/app.rs      the app's state, input, AI pacing and effects
+  src/app/board.rs     the desktop game screen: the table, hands, side rail
+  src/app/phone_board.rs  the phone's game screen, upright and sideways
+  src/app/tests.rs     the app driven through its own frames: whole games, every screen, random input
+  src/motion.rs   cards and units travel between zones instead of jumping
   src/app/shell.rs     the section bar, page headers, empty states (the client shell)
   src/app/decks_ui.rs  the Play screen and deck library
   src/app/builder_ui.rs  deck builder
@@ -399,7 +407,7 @@ crates/desktop    riftbound: the egui/eframe desktop app
   src/app/table_ui.rs    free-for-all and 2v2 tables: setup, starting, the AI seats
   src/app/party_ui.rs    online tables: seats for friends, move routing, resync
   src/app/prompt_ui.rs   every choice as one pop-up: the asking card, the options as cards
-  src/sound.rs    sound effects (made in code; your files replace them)
+  src/sound.rs    sound effects (shipped recordings; your files replace them)
   src/link.rs     the connection to a friend (iroh): codes, host/join, reconnect, table hosting
   src/replays.rs  saved replays (last 50 + starred)
   src/prices.rs   card prices (TCGCSV mirror of TCGplayer)
@@ -407,8 +415,9 @@ crates/desktop    riftbound: the egui/eframe desktop app
   src/topdecks.rs   Riot's Top Decks articles for the top decks re-pull
   src/library.rs  saved decks
   src/draw.rs     hand-drawn cards, units, glows, emblems, buttons, the card reader
-  assets/fonts    Inter and Inter Tight (SIL Open Font License)
-tools/            build_cards.py (rebuilds the card snapshot)
+  assets/fonts    Fraunces, Barlow, Barlow Semi Condensed, an Inter Tight symbol subset (SIL OFL)
+  assets/sounds   card-table foley (Kenney, CC0)
+tools/            build_cards.py (rebuilds the card snapshot), build_sounds.sh (rebuilds the sounds)
 docs/             rules audit, scripting progress, sources, screenshots
 ```
 

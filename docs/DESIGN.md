@@ -1,40 +1,56 @@
 # Design
 
-The app follows the official Riftbound look, worked through the design method the user supplied
+The app's look, worked through the design method the user supplied
 (subject first, one accent with one job, separate display and reading type, one light, measured contrast).
 Tokens live at the top of `crates/desktop/src/draw.rs`; change them there, not inline.
 
-## Art direction
-League client shell, Riot-flat content. The outer structure borrows the League client's hextech
-skeuomorphism (gold-framed panels, corner pieces, a medallion, a faint hex lattice); everything inside
-the frames is flat, square-cut and high-contrast, the way Riot's own brand work is.
-- **Ground:** near-black navy (`BG0` #010A13) with a cool light from above, a faint gold hex lattice and a
-  vignette (`background()` in app.rs). No motion.
-- **Metal:** hextech gold (`GOLD` #C8AA6E, shadowed `GOLD_DK` #785A28) for rims, frames and ornament.
-  `frame()` is the client shell (doubled gold frame + `filigree()` corner pieces): menu deck panels,
-  modals. `panel()` is the plain surface: flat navy, dark-gold hairline, lit top edge, corners capped at 3px.
-  `divider()` is the gold rule with a centre diamond (under the title).
-- **Flat inside.** Buttons, rows, inputs, counters and badges are single flat fills (`button_look`,
-  `row_box`, `field`, `tile`, `badge`). No gradients on controls. Square corners (2px).
-- **Buttons:** one look per job (`button_look` in draw.rs), Title Case Inter Tight SemiBold labels:
-  `accent()` the next action (flat orange); `slate()` other actions (dark fill, dark-gold rim, gold on hover);
-  `ghost()` small frequent things (copy a code, art settings, refresh: label only, a faint fill and underline
-  on hover); `option()` an unchosen option in a set (hairline chip, muted label); `selected()` the chosen one
-  (lit chip, gold rim, pale-gold label, gold underline); `red()` destroys or leaves. Labels written in
-  capitals are converted to Title Case (`btn_case`, acronyms and "Bo3" kept).
-- **One accent, one job.** Flat Riftbound orange (`#FF9632`, lifted from the brand #FF6900 so the dark label
-  passes contrast) for the next action only: Play vs AI, End turn / Pass, Play, Confirm, Save, Import.
-- **Colour comes from the cards.** Domain colours appear on cards, rune pips and domain dots, not on chrome.
-- **Players:** teal (`ME` #0AC8B9, the client's magic colour) for you, coral for the opponent, used for tags,
-  unit rims, battlefield control edges and chain-item bars.
+## Art direction: at the table (Dec 17, 2026)
+The game is played on a table, so every screen sits on one. The previous direction copied the League
+client (navy ground, hextech gold frames, corner filigree, Inter everywhere) and read as a generic
+"dark fantasy app"; two people who build games for a living said it felt AI-made. What changed, and why:
+- **Ground:** a dark slate cloth (`mat()` in draw.rs: a tiling woven texture made once in code, a warm lamp
+  over the middle, darker edges). Menus use the same cloth a shade darker (`background()`). Slate, not navy:
+  `BG0` is #090A0B and the old navy fills were moved to neutral slate of the same lightness.
+- **Zones are printed, not boxed.** Bases are faint ink outlines on the mat (`printed_zone()`), with no labels:
+  position says whose they are. Deck, trash and banished cards are piles (`pile()`) with their counts.
+- **Battlefields are the art.** Each battlefield's card art fills its zone (`arena_uv()` crops above the text
+  box), shaded where units stand; the name and rules sit on a plate in the middle. Whoever holds it lights the
+  edge in their colour and gets a "Yours"/"Theirs" tab.
+- **Runes are cards** (`rune_card()`): upright when ready, turned sideways when spent, like the real thing.
+  Exhausted units turn sideways too, and take a wider slot so nothing overlaps.
+- **Score is a ring** around a number (`score_gem()`), the same on desktop and phone.
+- **Buttons** use the game style everywhere (bevel, lip, press). Gold stays as the metal for rims; Riftbound
+  orange stays the one accent for the next action.
+- **Less text.** A board shows state with objects; sentences like "3/5 runes · 4 in hand · deck 35" are gone.
+  The Play screen no longer narrates what Play will do, and decks only show a status when something is wrong.
+
+## Motion
+Nothing on the board jumps. `motion.rs` keeps where each card and unit was last drawn, keyed by uid (a card
+keeps its uid from hand to board), and eases it to where it belongs now: a played unit flies from the hand to
+its row, a drawn card comes off the deck, rows close up when something leaves, an exhausted unit turns over
+0.24 s. Long trips arc and lift a little. Hit-testing always uses the target rect, so input never waits.
+Effects on top: a hit shakes and flashes the unit (`jolt()`), a dead unit burns away with embers
+(`burn_away()`), and a point flies from the battlefield to the scorer's ring (`spark()`).
+
+## Sound
+Real card-table foley from Kenney's CC0 packs (Casino Audio, Impact Sounds, Interface Sounds, RPG Audio,
+Music Jingles), built by `tools/build_sounds.sh` into `assets/sounds/` and embedded. Most sounds have several
+takes played in turn (never the same take twice in a row). A file in the data folder's `sounds/` replaces a
+sound; the old synthesized versions remain as the fallback if a take won't decode.
 
 ## Type
-- **Display and UI:** Inter Tight (SIL OFL, `assets/fonts/OFL-InterTight.txt`; static Bold and SemiBold cut
-  from the variable font with fontTools). Bold (`display()`, `title()`) for the title, legend, deck and
-  battlefield names, section heads (`heading()`: uppercase, spaced); SemiBold (`ui_font()`) for button
-  labels and small tracked labels (`label()`). Helvetica-like, tighter and more contemporary than Inter.
-- **Reading:** Inter Medium (`body()`), Inter Bold (`bold()`, `figure()` for numbers).
-- Paragraphs that would end on a lone word are set with `balanced()` (even line lengths).
+- **Display:** Fraunces, soft and heavy (`display()`, `title()`, and numbers on game pieces): a static
+  instance cut from the variable font with fontTools (opsz 48, wght 800, SOFT 100, WONK 0).
+- **Reading:** Barlow Medium (`body()`) and Bold (`bold()`, `figure()`).
+- **Labels and buttons:** Barlow Semi Condensed Bold (`ui_font()`, `label()`).
+- **Symbols:** arrows, check marks and a star come from a 3 KB subset of Inter Tight, the first fallback.
+- All under the SIL OFL (`assets/fonts/OFL-*.txt`). Paragraphs that would end on a lone word are set with
+  `balanced()`.
+
+## Previous direction (Nov 29 to Dec 16): the League client shell
+Kept for the record; superseded above. The outer structure borrowed the League client's hextech
+skeuomorphism (gold-framed panels, corner pieces, a medallion, a faint hex lattice) around flat, square-cut
+content; navy ground (#010A13), Inter Tight display type and Inter for reading.
 
 ## Screens
 - **Play (the old main menu):** the matchup is the subject. Each side shows its legend and chosen champion at the largest size

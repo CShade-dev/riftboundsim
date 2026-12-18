@@ -1,0 +1,5 @@
+# Wide lines and "Max" heuristics: this codebase is mostly drawing code and rules scripts, where a
+# call with many arguments reads better on one line than spread over ten.
+edition = "2021"
+max_width = 120
+use_small_heuristics = "Max"

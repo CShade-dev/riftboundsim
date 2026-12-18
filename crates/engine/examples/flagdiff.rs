@@ -10,11 +10,32 @@ fn main() {
     let ds: Vec<DeckList> = meta::bundled().iter().filter_map(|e| e.deck().playable().ok()).collect();
     let (mut n, mut diff) = (0, 0);
     for seed in 0..30u64 {
-        let mut g = Game::with_decks([ds[seed as usize % ds.len()].clone(), ds[(seed as usize * 7 + 3) % ds.len()].clone()], ["A", "B"], seed, None);
+        let mut g = Game::with_decks(
+            [ds[seed as usize % ds.len()].clone(), ds[(seed as usize * 7 + 3) % ds.len()].clone()],
+            ["A", "B"],
+            seed,
+            None,
+        );
         for _ in 0..3000 {
-            if g.winner.is_some() { break; }
-            if g.pending.is_none() { if let Some(p) = g.priority { n += 1; let x = ai::ai_act_with(&g, p, &pa); let y = ai::ai_act_with(&g, p, &pb); if format!("{x:?}") != format!("{y:?}") { diff += 1; if diff <= 5 { println!("{x:?}\n  vs {y:?}"); } } } }
-            if !ai::ai_step_with(&mut g, [&pa, &pa]) { break; }
+            if g.winner.is_some() {
+                break;
+            }
+            if g.pending.is_none() {
+                if let Some(p) = g.priority {
+                    n += 1;
+                    let x = ai::ai_act_with(&g, p, &pa);
+                    let y = ai::ai_act_with(&g, p, &pb);
+                    if format!("{x:?}") != format!("{y:?}") {
+                        diff += 1;
+                        if diff <= 5 {
+                            println!("{x:?}\n  vs {y:?}");
+                        }
+                    }
+                }
+            }
+            if !ai::ai_step_with(&mut g, [&pa, &pa]) {
+                break;
+            }
         }
     }
     println!("{diff} of {n} decisions differ");

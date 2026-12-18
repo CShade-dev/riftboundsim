@@ -11,32 +11,50 @@ use std::time::Instant;
 
 struct Rng(u64);
 impl Rng {
-    fn next(&mut self) -> u64 { self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15); let mut z = self.0; z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB); z ^ (z >> 31) }
-    fn f(&mut self) -> f64 { (self.next() >> 11) as f64 / (1u64 << 53) as f64 }
-    fn pick(&mut self, n: usize) -> usize { (self.next() % n as u64) as usize }
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+        z ^ (z >> 31)
+    }
+    fn f(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn pick(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
 }
 
 /// Share of games `a` wins against `b` over `n` seeds x 2 deck assignments. Also returns stalls.
 fn arena(a: &Policy, b: &Policy, n: u64, seed0: u64) -> (f64, u32, [u32; 2]) {
     let threads = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(2) as u64;
     let res: Vec<(u32, u32, [u32; 2])> = std::thread::scope(|sc| {
-        let hs: Vec<_> = (0..threads).map(|t| sc.spawn(move || {
-            let (mut w, mut stall, mut by_deck) = (0u32, 0u32, [0u32; 2]);
-            let mut s = t;
-            while s < n {
-                for swap in [false, true] {
-                    let decks = if swap { [DeckId::Viktor, DeckId::Jinx] } else { [DeckId::Jinx, DeckId::Viktor] };
-                    let mut g = Game::new(decks, ["A", "B"], seed0 + s * 2 + swap as u64, None);
-                    match ai::play_out(&mut g, [a, b], 8000) {
-                        Some(0) => { w += 1; by_deck[swap as usize] += 1; }
-                        Some(_) => {}
-                        None => stall += 1,
+        let hs: Vec<_> = (0..threads)
+            .map(|t| {
+                sc.spawn(move || {
+                    let (mut w, mut stall, mut by_deck) = (0u32, 0u32, [0u32; 2]);
+                    let mut s = t;
+                    while s < n {
+                        for swap in [false, true] {
+                            let decks =
+                                if swap { [DeckId::Viktor, DeckId::Jinx] } else { [DeckId::Jinx, DeckId::Viktor] };
+                            let mut g = Game::new(decks, ["A", "B"], seed0 + s * 2 + swap as u64, None);
+                            match ai::play_out(&mut g, [a, b], 8000) {
+                                Some(0) => {
+                                    w += 1;
+                                    by_deck[swap as usize] += 1;
+                                }
+                                Some(_) => {}
+                                None => stall += 1,
+                            }
+                        }
+                        s += threads;
                     }
-                }
-                s += threads;
-            }
-            (w, stall, by_deck)
-        })).collect();
+                    (w, stall, by_deck)
+                })
+            })
+            .collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     let w: u32 = res.iter().map(|r| r.0).sum();
@@ -78,28 +96,46 @@ fn main() {
             let t = Instant::now();
             for it in 0..iters {
                 let cand = mutate(&best, &mut rng);
-                let (wr, st, _) = arena(&Policy::with(cand), &Policy::with(best), games, 1_000_000 + it as u64 * 100_000);
+                let (wr, st, _) =
+                    arena(&Policy::with(cand), &Policy::with(best), games, 1_000_000 + it as u64 * 100_000);
                 // a 400-seed match has ~1.8% standard error; demand a clear edge, then confirm on fresh seeds
-                let keep = wr > 0.535 && st == 0 && { let (wr2, st2, _) = arena(&Policy::with(cand), &Policy::with(best), games, 50_000_000 + it as u64 * 100_000); eprintln!("    confirm {:.3}", wr2); wr2 > 0.52 && st2 == 0 };
+                let keep = wr > 0.535 && st == 0 && {
+                    let (wr2, st2, _) =
+                        arena(&Policy::with(cand), &Policy::with(best), games, 50_000_000 + it as u64 * 100_000);
+                    eprintln!("    confirm {:.3}", wr2);
+                    wr2 > 0.52 && st2 == 0
+                };
                 eprintln!("[{it:3}] {:.3} {}  ({:.0}s)", wr, if keep { "KEEP" } else { "" }, t.elapsed().as_secs_f64());
-                if keep { best = cand; eprintln!("      {best:?}"); }
+                if keep {
+                    best = cand;
+                    eprintln!("      {best:?}");
+                }
             }
             let (vs_base, st, _) = arena(&Policy::with(best), &Policy::with(AiParams::BASE), 2000, 900_000_000);
             println!("final vs BASE on 4000 fresh games: {:.3} (stalls {st})\n{best:#?}", vs_base);
         }
         Some("latency") => {
             // worst-case time for one Hard decision over a few games
-            let h = Policy::new(Level::Hard); let nrm = Policy::new(Level::Normal);
+            let h = Policy::new(Level::Hard);
+            let nrm = Policy::new(Level::Normal);
             let (mut worst, mut total, mut n) = (0.0f64, 0.0f64, 0u32);
             for seed in 0..6u64 {
                 let mut g = Game::new([DeckId::Jinx, DeckId::Viktor], ["A", "B"], 4242 + seed, None);
                 let mut steps = 0;
                 while g.winner.is_none() && steps < 8000 {
                     if g.pending.is_none() && g.priority == Some(0) && g.phase == Phase::Main {
-                        let t = Instant::now(); let a = ai::ai_act_with(&g, 0, &h); let dt = t.elapsed().as_secs_f64();
-                        worst = worst.max(dt); total += dt; n += 1;
-                        if g.dispatch(0, a).is_err() { if !ai::ai_step_with(&mut g, [&nrm, &nrm]) { break; } }
-                    } else if !ai::ai_step_with(&mut g, [&h, &nrm]) { break; }
+                        let t = Instant::now();
+                        let a = ai::ai_act_with(&g, 0, &h);
+                        let dt = t.elapsed().as_secs_f64();
+                        worst = worst.max(dt);
+                        total += dt;
+                        n += 1;
+                        if g.dispatch(0, a).is_err() && !ai::ai_step_with(&mut g, [&nrm, &nrm]) {
+                            break;
+                        }
+                    } else if !ai::ai_step_with(&mut g, [&h, &nrm]) {
+                        break;
+                    }
                     steps += 1;
                 }
             }
@@ -109,21 +145,51 @@ fn main() {
             // hard <games> <samples> <horizon> <hand_w>
             let n: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(20);
             let mut h = Policy::new(Level::Hard);
-            if let Some(x) = args.get(3).and_then(|s| s.parse().ok()) { h.samples = x; }
-            if let Some(x) = args.get(4).and_then(|s| s.parse().ok()) { h.horizon = x; }
-            if let Some(x) = args.get(5).and_then(|s| s.parse().ok()) { h.hand_w = x; }
+            if let Some(x) = args.get(3).and_then(|s| s.parse().ok()) {
+                h.samples = x;
+            }
+            if let Some(x) = args.get(4).and_then(|s| s.parse().ok()) {
+                h.horizon = x;
+            }
+            if let Some(x) = args.get(5).and_then(|s| s.parse().ok()) {
+                h.hand_w = x;
+            }
             let t = Instant::now();
             let (wr, st, bd) = arena(&h, &Policy::new(Level::Normal), n, 777_000);
-            println!("Hard s={} h={} hw={}: {:5.1}%  (Jinx {:4.1}% Viktor {:4.1}%) stalls {st} {:.0}s", h.samples, h.horizon, h.hand_w, wr * 100.0, bd[0] as f64 * 100.0 / n as f64, bd[1] as f64 * 100.0 / n as f64, t.elapsed().as_secs_f64());
+            println!(
+                "Hard s={} h={} hw={}: {:5.1}%  (Jinx {:4.1}% Viktor {:4.1}%) stalls {st} {:.0}s",
+                h.samples,
+                h.horizon,
+                h.hand_w,
+                wr * 100.0,
+                bd[0] as f64 * 100.0 / n as f64,
+                bd[1] as f64 * 100.0 / n as f64,
+                t.elapsed().as_secs_f64()
+            );
         }
         _ => {
             let games: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(100);
             let normal = Policy::new(Level::Normal);
-            println!("Each row: that AI vs Normal (both decks; Hard plays {} games, the others {}).", games * 2, games * 10);
-            for (name, pol, n) in [("Base (old AI)", Policy::with(AiParams::BASE), games * 5), ("Easy", Policy::new(Level::Easy), games * 5), ("Normal", normal, games * 5), ("Hard", Policy::new(Level::Hard), games)] {
+            println!(
+                "Each row: that AI vs Normal (both decks; Hard plays {} games, the others {}).",
+                games * 2,
+                games * 10
+            );
+            for (name, pol, n) in [
+                ("Base (old AI)", Policy::with(AiParams::BASE), games * 5),
+                ("Easy", Policy::new(Level::Easy), games * 5),
+                ("Normal", normal, games * 5),
+                ("Hard", Policy::new(Level::Hard), games),
+            ] {
                 let t = Instant::now();
                 let (wr, st, bd) = arena(&pol, &normal, n, 777_000);
-                println!("{name:14} {:5.1}%   as Jinx {:5.1}%  as Viktor {:5.1}%   stalls {st}   ({:.1}s)", wr * 100.0, bd[0] as f64 * 100.0 / n as f64, bd[1] as f64 * 100.0 / n as f64, t.elapsed().as_secs_f64());
+                println!(
+                    "{name:14} {:5.1}%   as Jinx {:5.1}%  as Viktor {:5.1}%   stalls {st}   ({:.1}s)",
+                    wr * 100.0,
+                    bd[0] as f64 * 100.0 / n as f64,
+                    bd[1] as f64 * 100.0 / n as f64,
+                    t.elapsed().as_secs_f64()
+                );
             }
         }
     }

@@ -11,7 +11,9 @@ use std::path::PathBuf;
 /// The folder for decks, runs, replays and settings (inside it: `riftbound-sim` on desktop).
 pub fn data_base() -> Option<PathBuf> {
     #[cfg(target_os = "ios")]
-    { return std::env::var("HOME").ok().map(|h| PathBuf::from(h).join("Documents")); }
+    {
+        return std::env::var("HOME").ok().map(|h| PathBuf::from(h).join("Documents"));
+    }
     #[allow(unreachable_code)]
     None
 }
@@ -19,7 +21,9 @@ pub fn data_base() -> Option<PathBuf> {
 /// Where downloaded card art is kept on iPhone (None: next to the rest of the data).
 pub fn cache_dir() -> Option<PathBuf> {
     #[cfg(target_os = "ios")]
-    { return std::env::var("HOME").ok().map(|h| PathBuf::from(h).join("Library").join("Caches")); }
+    {
+        return std::env::var("HOME").ok().map(|h| PathBuf::from(h).join("Library").join("Caches"));
+    }
     #[allow(unreachable_code)]
     None
 }
@@ -59,8 +63,12 @@ pub fn keep_screen_on(_on: bool) {
     {
         use std::sync::atomic::{AtomicU8, Ordering};
         static LAST: AtomicU8 = AtomicU8::new(2);
-        if LAST.swap(_on as u8, Ordering::Relaxed) == _on as u8 { return; }
-        if let Some(mtm) = objc2::MainThreadMarker::new() { objc2_ui_kit::UIApplication::sharedApplication(mtm).setIdleTimerDisabled(_on); }
+        if LAST.swap(_on as u8, Ordering::Relaxed) == _on as u8 {
+            return;
+        }
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            objc2_ui_kit::UIApplication::sharedApplication(mtm).setIdleTimerDisabled(_on);
+        }
     }
 }
 
@@ -71,7 +79,9 @@ pub fn ambient_audio() {
     #[cfg(target_os = "ios")]
     unsafe {
         use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryAmbient};
-        if let Some(cat) = AVAudioSessionCategoryAmbient { let _ = AVAudioSession::sharedInstance().setCategory_error(cat); }
+        if let Some(cat) = AVAudioSessionCategoryAmbient {
+            let _ = AVAudioSession::sharedInstance().setCategory_error(cat);
+        }
     }
 }
 
@@ -94,18 +104,25 @@ pub enum Haptic {
 pub fn haptic(_h: Haptic) {
     #[cfg(target_os = "ios")]
     {
-        use objc2_ui_kit::{UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UINotificationFeedbackGenerator, UINotificationFeedbackType, UISelectionFeedbackGenerator};
+        use objc2_ui_kit::{
+            UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UINotificationFeedbackGenerator,
+            UINotificationFeedbackType, UISelectionFeedbackGenerator,
+        };
         let Some(mtm) = objc2::MainThreadMarker::new() else { return };
         #[allow(deprecated)]
-        let impact = |s: UIImpactFeedbackStyle| UIImpactFeedbackGenerator::initWithStyle(mtm.alloc(), s).impactOccurred();
+        let impact =
+            |s: UIImpactFeedbackStyle| UIImpactFeedbackGenerator::initWithStyle(mtm.alloc(), s).impactOccurred();
         match _h {
             Haptic::Tap => impact(UIImpactFeedbackStyle::Light),
             Haptic::Select => UISelectionFeedbackGenerator::new(mtm).selectionChanged(),
             Haptic::Play => impact(UIImpactFeedbackStyle::Medium),
             Haptic::Hit => impact(UIImpactFeedbackStyle::Heavy),
-            Haptic::Win => UINotificationFeedbackGenerator::new(mtm).notificationOccurred(UINotificationFeedbackType::Success),
-            Haptic::Lose => UINotificationFeedbackGenerator::new(mtm).notificationOccurred(UINotificationFeedbackType::Warning),
+            Haptic::Win => {
+                UINotificationFeedbackGenerator::new(mtm).notificationOccurred(UINotificationFeedbackType::Success)
+            }
+            Haptic::Lose => {
+                UINotificationFeedbackGenerator::new(mtm).notificationOccurred(UINotificationFeedbackType::Warning)
+            }
         }
     }
 }
-

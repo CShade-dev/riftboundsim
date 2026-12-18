@@ -33,7 +33,10 @@ pub const STANDARD: &[(&str, &str)] = &[
 pub const TWO_V_TWO: &[(&str, &str)] = &[("Master Yi, Wuju Bladesman", "2026-11-23")];
 
 /// Banned in 2v2 only (on top of Standard).
-pub fn banned_2v2(full: &str) -> bool { let n = crate::catalog::norm_name(full); TWO_V_TWO.iter().any(|(b, _)| crate::catalog::norm_name(b) == n) }
+pub fn banned_2v2(full: &str) -> bool {
+    let n = crate::catalog::norm_name(full);
+    TWO_V_TWO.iter().any(|(b, _)| crate::catalog::norm_name(b) == n)
+}
 
 pub fn banned_since(full: &str) -> Option<&'static str> {
     let n = crate::catalog::norm_name(full);

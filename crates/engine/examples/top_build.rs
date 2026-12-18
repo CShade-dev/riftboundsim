@@ -5,20 +5,40 @@
 use rb_engine::top::{self, TopDeck};
 use serde_json::Value;
 fn main() {
-    let cands: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(std::env::args().nth(1).expect("cands.json")).unwrap()).unwrap();
+    let cands: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(std::env::args().nth(1).expect("cands.json")).unwrap()).unwrap();
     let mut picked: Vec<TopDeck> = vec![];
     for c in &cands {
         let s = |k: &str| c[k].as_str().unwrap_or("").to_string();
         let text = std::fs::read_to_string(s("file")).unwrap();
-        let Ok(im) = rb_engine::decks::import(text.trim()) else { eprintln!("skip (doesn't import): {}", s("file")); continue };
+        let Ok(im) = rb_engine::decks::import(text.trim()) else {
+            eprintln!("skip (doesn't import): {}", s("file"));
+            continue;
+        };
         let d = im.deck;
         let Some(l) = d.legend.map(|l| rb_engine::catalog::catalog().get(l).full.clone()) else { continue };
-        if picked.iter().any(|p| p.legend == l) { continue; }
-        if !im.problems.is_empty() || !top::legal(&d) { eprintln!("skip (not legal): {l} from {}", s("event")); continue; }
-        picked.push(TopDeck { legend: l, kind: s("kind"), title: top::plain(&s("title")), player: s("player"), event: s("event"), date: s("date"), detail: s("detail"), url: s("url"), code: d.to_code().unwrap() });
+        if picked.iter().any(|p| p.legend == l) {
+            continue;
+        }
+        if !im.problems.is_empty() || !top::legal(&d) {
+            eprintln!("skip (not legal): {l} from {}", s("event"));
+            continue;
+        }
+        picked.push(TopDeck {
+            legend: l,
+            kind: s("kind"),
+            title: top::plain(&s("title")),
+            player: s("player"),
+            event: s("event"),
+            date: s("date"),
+            detail: s("detail"),
+            url: s("url"),
+            code: d.to_code().unwrap(),
+        });
     }
     picked.sort_by(|a, b| a.legend.cmp(&b.legend));
-    let missing: Vec<String> = top::all_legends().into_iter().filter(|l| !picked.iter().any(|p| &p.legend == l)).collect();
+    let missing: Vec<String> =
+        top::all_legends().into_iter().filter(|l| !picked.iter().any(|p| &p.legend == l)).collect();
     assert!(missing.is_empty(), "no list for {missing:?}");
     let best = picked.iter().filter(|p| p.best_of()).count();
     eprintln!("{} legends: {best} best-of, {} community", picked.len(), picked.len() - best);

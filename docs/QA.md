@@ -580,3 +580,38 @@ Asked for: a way to push updates to the phone without recompiling each time. Two
 
 - **Live content**: card data, puzzles and bundled decks download in the background and are used from the next start. Tested: a set reads; a changed byte, a set for a newer app, and card data that drops a card are all refused; a check against a local web server downloads a newer set, skips one that isn't newer, and keeps the good set when the site's set is broken; the publishing tool checks a set the way the app uses it (1,110 cards, 20 meta and 58 top decks import, 646 puzzles win) and only bumps the version when a file changed. Screens: the Updates panel (phone and desktop), the More sheet's Updates row.
 - **App builds**: `.github/workflows/iphone.yml` builds an unsigned .ipa on GitHub's Mac (only that job runs on macOS), releases it, and publishes a SideStore source (`tools/sidestore_source.py`, run here against a stand-in .ipa: newest first, older builds kept) and the content set. Not run here: there's no macOS or GitHub access in this workspace, so the workflow and `ios/build.sh ipa` run for the first time on GitHub. The YAML parses and the source step was run locally.
+
+# Pass 12: feel like a game, code an engineer would sign off on (Dec 17, 2026)
+
+Asked for: two friends (an engineer and a designer) said the app "felt very AI like" and that they could make
+a 10x better simulator; close that gap. Goals picked: looks and feels like a real game, plays better, code
+they'd respect.
+
+## What changed
+
+| Area | Before | After |
+|---|---|---|
+| Look | The League client: navy ground, hextech gold frames and corner filigree, Inter everywhere. | One table: a cloth mat everywhere, printed zones, battlefields painted with their own art, runes as cards, deck and trash as piles, score rings, slate instead of navy. See DESIGN.md. |
+| Type | Inter and Inter Tight. | Fraunces (display, numbers), Barlow (reading), Barlow Semi Condensed (labels), an Inter Tight subset for arrows and checks. |
+| Motion | Cards teleported between zones; only new units popped in. | `motion.rs`: cards travel (hand to table, deck to hand, rows close up), exhausted units turn sideways, hits shake and flash, deaths burn away, points fly to the score. |
+| Sound | Synthesized tones. | Kenney CC0 card-table foley, 56 takes over 24 sounds, rotating. |
+| Copy | Status sentences and labels everywhere ("3/5 runes · 4 in hand · deck 35"), em dashes in UI and log text. | Objects show the state; the Play screen's summary line, "PLAYABLE" tags and repeated deck names are gone; em dashes out of UI and log text. |
+| Code | Not rustfmt-formatted (3,466 diffs), 484 clippy warnings, app.rs 4,194 lines, CI never ran tests. | `rustfmt.toml` and formatted; clippy clean on all targets with four lints off on purpose (reasons in Cargo.toml); app.rs split into app.rs, app/board.rs and app/tests.rs; `.github/workflows/ci.yml` runs fmt, clippy -D warnings and every test on each push; 11 one-off scripts removed from examples. |
+| AI | Hard searched on one core. | Hard's futures run on up to four cores; the same move on any number of threads (`examples/hardtime.rs`: 30 of 30 positions, 1.6x faster on 2 cores). |
+
+## Checked
+
+- Full suite: engine 67 and its integration tests (2 + 3 + 1 + 11 + 7 + 38 + 50 + 44), desktop 86 + 2 ignored
+  (with 3 new motion tests and 2 new sound tests). `cargo fmt --check` and
+  `cargo clippy --release --workspace --all-targets -D warnings` clean.
+- Screens on desktop and the phone upright and sideways, with no art and with stand-in art made locally
+  (this workspace can't download the card scans): the board mid-game, sideways units, the Play screen,
+  the deck library, puzzles.
+- Motion checked frame by frame on an autoplayed game (exhausted units turn and their parts stay together).
+
+## Not tested here
+
+- Real card art under the new board (battlefield art as the zone's ground is cropped above the text box by
+  `arena_uv`; tune the crop there if a scan shows its text box).
+- The sounds by ear: they were chosen by analysing the files. Replace any with a file in the `sounds` folder.
+- The screenshots in README below the first three still show the old look.
