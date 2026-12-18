@@ -266,12 +266,10 @@ fn temptation(g: &mut Game, c: &mut Ctx) -> R<()> {
     let Some(x) = t(c, 0) else { return Ok(()) };
     let Some(u) = g.unit(x) else { return Ok(()) };
     let (ctrl, here) = (u.ctrl, g.loc_of(x));
-    let mut opts: Vec<Dest> = vec![];
-    for i in 0..g.bfs.len() {
-        if Some(Loc::Bf(i)) != here && g.bfs[i].units.iter().any(|v| v.ctrl == ctrl) {
-            opts.push(Dest::Bf(i));
-        }
-    }
+    let mut opts: Vec<Dest> = (0..g.bfs.len())
+        .filter(|&i| Some(Loc::Bf(i)) != here && g.bfs[i].units.iter().any(|v| v.ctrl == ctrl))
+        .map(Dest::Bf)
+        .collect();
     if !matches!(here, Some(Loc::Base(_))) && g.players[ctrl].base.iter().any(|v| v.uid != x) {
         opts.push(Dest::Base);
     }
