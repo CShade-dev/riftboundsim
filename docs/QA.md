@@ -615,3 +615,43 @@ they'd respect.
   `arena_uv`; tune the crop there if a scan shows its text box).
 - The sounds by ear: they were chosen by analysing the files. Replace any with a file in the `sounds` folder.
 - The screenshots in README below the first three still show the old look.
+
+# Pass 13: touch on the game board (Dec 18, 2026)
+
+Caleb: "The UI for cards activating feels clunky and touch controls feel rough with holding to view vs
+playing a card." His picks: drag up to play, the card big while held, and fix the tap-then-Play-button,
+target picking and ability buttons.
+
+## Bugs found and fixed
+
+- **Holding a card to read it played it.** On touch a press became a drag once it lasted longer than
+  egui's click time (0.42 s), just after the hold reader opened (0.4 s). The drag selected the card and
+  hid the reader; lifting the finger "dropped" it, which played it. The same press on your own ready unit
+  started a move instead of reading it. A finger on the game board no longer goes through egui's clicks
+  and drags: `touch.rs` decides per touch (tap, read, pull a card up, move units), and a read never acts.
+- **A finger couldn't slide along the hand.** The touched card's hit area grew with its lift and covered
+  its neighbours. With a finger each card keeps its slot; heading up, the card under the finger stays the
+  one picked up, so a pull that drifts sideways doesn't swap cards on the way out.
+- A card whose only legal place is a battlefield was sent to the base by Play (it defaulted to Base);
+  `commit_action` uses the single legal place.
+
+## Changed
+
+- Pull a card up and let go on the board to play it; back in the hand to put it away; it rides above the
+  finger with a pill saying what letting go does; the place under the finger lights up (desktop drags too).
+- The card reader shows as soon as a finger is on a hand card.
+- Ability buttons sit beside their unit, gear or legend (`ability_bubbles`) instead of in the tray.
+- `RB_SCENE=board RB_FINGER=card|aim|read|ability` for screenshots of each.
+
+## Checked
+
+- New tests drive the real `ui()` with touch events: holding a hand card (and sliding along the hand)
+  never plays or selects; a tap selects and Play plays; pulling up plays at the battlefield or base it's
+  dropped on; back in the hand puts it away; a spell dropped on its target is cast, and one that misses
+  waits for a tap; holding a unit reads it and dragging moves it; ability buttons sit beside the legend.
+- Screenshots of the four scenes at 393×852, 852×393 and 375×667.
+
+## Not tested here
+
+- On a real iPhone: the thresholds (10 points for a tap, 0.35 s to read, 0.12 s on the hand) are guesses
+  from common phone defaults. Tell me if taps feel missed or reads feel slow.

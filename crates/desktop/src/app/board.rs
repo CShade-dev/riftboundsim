@@ -82,6 +82,8 @@ impl App {
             return self.draw_game_phone(ctx, p, full, g, now, fr);
         }
         let (you, foe) = self.seats();
+        // the place a dragged card or units would land on, lit up
+        let over = self.drop_over(ctx, g);
         let sw = 310.0;
         let board = Rect::from_min_max(full.min, pos2(full.max.x - sw, full.max.y));
         let side = Rect::from_min_max(pos2(board.max.x, full.min.y), full.max);
@@ -374,6 +376,9 @@ impl App {
         }
         let base_dest = self.dest_ok(g, Dest::Base);
         printed_zone(p, my_base.shrink2(vec2(14.0, 6.0)), ME, base_dest, now);
+        if over == Some(Dest::Base) {
+            p.rect_filled(my_base.shrink2(vec2(14.0, 6.0)), 10.0, alpha(OK, 0.14));
+        }
         fr.hits.push((my_base, Hit::Base, false));
         let mu: Vec<&Unit> = g.players[you].base.iter().collect();
         draw_units(fr, mu, my_base.shrink2(vec2(180.0 * k, 0.0)));
@@ -462,6 +467,9 @@ impl App {
                     },
                 ),
             );
+            if over == Some(Dest::Bf(i)) {
+                p.rect_filled(r, 12.0, alpha(OK, 0.14));
+            }
             fr.hits.push((r, Hit::Bf(i), false));
             motion::anchor(motion::spot(motion::BF, i), r);
             let mid_h = 52.0 * k;
@@ -618,16 +626,18 @@ impl App {
                 );
             }
         }
+        let aiming = matches!(self.sel, Sel::Card { mode: Mode::Tg | Mode::Sac, .. });
+        let card_up = matches!(self.drag, Some(Hit::Hand(_))) && !aiming;
         if let Some(src) = self.arrow_source(fr) {
-            if let Some(pt) = ctx.pointer_hover_pos() {
-                if !matches!(self.sel, Sel::Card { mode: Mode::Ready, .. }) || self.drag.is_some() {
+            if let Some(pt) = self.pointer_at(ctx) {
+                if !card_up && (!matches!(self.sel, Sel::Card { mode: Mode::Ready, .. }) || self.drag.is_some()) {
                     arrow_curve(p, src, pt, if matches!(self.sel, Sel::Units(_)) { ME } else { WARN }, now);
                 }
             }
         }
-        if let (Some(Hit::Hand(uid)), Some(pt)) = (self.drag, ctx.pointer_hover_pos()) {
+        if let (Some(Hit::Hand(uid)), Some(pt)) = (self.drag, self.pointer_at(ctx)) {
             if let Some(c) = g.card_in_hand(you, uid) {
-                if matches!(&self.sel, Sel::Card { mode: Mode::Ready | Mode::Loc, .. }) {
+                if card_up {
                     card_face(
                         p,
                         Rect::from_center_size(pt, vec2(120.0, 168.0)),
@@ -1076,6 +1086,7 @@ impl App {
     }
     pub(super) fn draw_hand(&self, p: &Painter, area: Rect, g: &Game, now: f64, fr: &mut Frame, k: f32) {
         let (you, _) = self.seats();
+        fr.hand_area = Some(area);
         let me = &g.players[you];
         let mut cards: Vec<(Card, Option<&'static str>)> = vec![];
         if let Some(c) = &me.champion {
@@ -1136,8 +1147,8 @@ impl App {
                 None
             };
             let cost = g.base_cost(you, c.id, false, false).energy;
-            if self.drag == Some(Hit::Hand(c.uid))
-                && matches!(&self.sel, Sel::Card { mode: Mode::Ready | Mode::Loc, .. })
+            // a card being dragged is under the pointer, not here (unless it's aiming at a target)
+            if self.drag == Some(Hit::Hand(c.uid)) && !matches!(&self.sel, Sel::Card { mode: Mode::Tg | Mode::Sac, .. })
             {
                 continue;
             }
@@ -1155,8 +1166,10 @@ impl App {
                     ..Default::default()
                 },
             );
-            // hit rect: the unlifted card body for stability, enlarged when hovered
-            let hr = if hov || sel { r0 } else { Rect::from_center_size(base_c, vec2(spacing.min(cw), ch)) };
+            // hit rect: the unlifted card body for stability, enlarged when hovered (with a finger,
+            // only when selected: a finger on the hand keeps every card's slot, so it can slide along)
+            let slot = Rect::from_center_size(base_c, vec2(spacing.min(cw), ch));
+            let hr = if sel || (hov && !super::phone::touch()) { r0 } else { slot };
             fr.hits.push((hr, Hit::Hand(c.uid), false));
             let _ = now;
         }
