@@ -3761,3 +3761,247 @@ fn two_friends_play_a_best_of_three() {
     assert!(b.mp.is_none() && b.screen == Screen::Menu && b.seat == 0);
     run_until(&mut a, &mut b, &mut now, "the leave", |a, _| !a.mp.as_ref().unwrap().connected);
 }
+
+// ------------------------------------------------------------------ fingers on the game board (touch.rs)
+/// A phone held upright, a finger, and the quiet board scene: you to play, Fury runes to spare.
+struct Finger {
+    app: App,
+    ctx: egui::Context,
+    t: f64,
+}
+impl Finger {
+    fn new() -> Finger {
+        phone::set_touch(true);
+        let mut app = App::blank();
+        app.scene_board();
+        {
+            let g = app.g.as_mut().unwrap();
+            g.players[H].runes.clear();
+            runes(g, Dom::Fury, 8);
+        }
+        let mut f = Finger { app, ctx: egui::Context::default(), t: 10.0 };
+        f.idle(0.1);
+        f
+    }
+    fn g(&mut self) -> &mut Game {
+        self.app.g.as_mut().unwrap()
+    }
+    fn frame(&mut self, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(393.0, 852.0))),
+            time: Some(self.t),
+            events,
+            ..Default::default()
+        };
+        let mut f = eframe::Frame::_new_kittest();
+        let app = &mut self.app;
+        let _ = self.ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut f));
+        self.t += 1.0 / 60.0;
+    }
+    fn idle(&mut self, secs: f64) {
+        let end = self.t + secs;
+        while self.t < end {
+            self.frame(vec![]);
+        }
+    }
+    fn touch(p: Pos2, phase: egui::TouchPhase) -> Vec<egui::Event> {
+        let mut v = vec![egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase,
+            pos: p,
+            force: None,
+        }];
+        let button = |pressed| egui::Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        match phase {
+            egui::TouchPhase::Start => v.extend([egui::Event::PointerMoved(p), button(true)]),
+            egui::TouchPhase::Move => v.push(egui::Event::PointerMoved(p)),
+            _ => v.extend([button(false), egui::Event::PointerGone]),
+        }
+        v
+    }
+    fn down(&mut self, p: Pos2) {
+        self.frame(Self::touch(p, egui::TouchPhase::Start));
+    }
+    fn up(&mut self, p: Pos2) {
+        self.frame(Self::touch(p, egui::TouchPhase::End));
+        self.idle(0.05);
+    }
+    /// Hold still at `p` for `secs`.
+    fn hold(&mut self, p: Pos2, secs: f64) {
+        let end = self.t + secs;
+        while self.t < end {
+            self.frame(vec![egui::Event::PointerMoved(p)]);
+        }
+    }
+    /// Slide from `a` to `b` over `secs`.
+    fn slide(&mut self, a: Pos2, b: Pos2, secs: f64) {
+        let n = (secs * 60.0).max(2.0) as usize;
+        for i in 1..=n {
+            let p = a + (b - a) * (i as f32 / n as f32);
+            self.frame(Self::touch(p, egui::TouchPhase::Move));
+        }
+    }
+    fn tap(&mut self, p: Pos2) {
+        self.down(p);
+        self.hold(p, 0.08);
+        self.up(p);
+    }
+    fn at(&self, h: Hit) -> Pos2 {
+        self.app.last_hits.iter().rev().find(|x| x.1 == h).map(|x| x.0.center()).unwrap_or_else(|| panic!("no {h:?}"))
+    }
+    fn in_hand(&mut self, uid: u32) -> bool {
+        self.g().players[H].hand.iter().any(|c| c.uid == uid)
+    }
+    fn give(&mut self, name: &str) -> u32 {
+        let c = give(self.g(), Cid::named(name));
+        self.idle(0.1);
+        c
+    }
+}
+
+#[test]
+fn holding_a_hand_card_reads_it_and_never_plays_it() {
+    let mut f = Finger::new();
+    let c = f.give("Blazing Scorcher");
+    let p = f.at(Hit::Hand(c));
+    f.down(p);
+    f.hold(p, 0.2);
+    assert!(f.app.grip.is_some_and(|gr| gr.reading(f.t)), "a finger on a hand card shows it straight away");
+    f.hold(p, 1.4);
+    assert!(f.app.drag.is_none(), "holding is not dragging");
+    f.up(p);
+    assert!(f.in_hand(c), "holding a card to read it never plays it");
+    assert!(matches!(f.app.sel, Sel::None), "nor selects it");
+    // slide along the hand while reading: still nothing when the finger lifts
+    let other = f.give("Recruit");
+    let (a, b) = (f.at(Hit::Hand(c)), f.at(Hit::Hand(other)));
+    f.down(a);
+    f.slide(a, b, 0.3);
+    assert_eq!(f.app.grip.and_then(|gr| gr.card), Some(other), "the card under the finger is the one read");
+    f.up(b);
+    assert!(f.in_hand(c) && f.in_hand(other) && matches!(f.app.sel, Sel::None));
+}
+
+#[test]
+fn a_quick_tap_selects_a_hand_card_and_play_plays_it() {
+    let mut f = Finger::new();
+    let c = f.give("Blazing Scorcher");
+    let p = f.at(Hit::Hand(c));
+    f.tap(p);
+    assert!(matches!(&f.app.sel, Sel::Card { card, .. } if card.uid == c), "a tap selects");
+    let play = f.at(Hit::Btn(Btn::Play));
+    f.tap(play);
+    assert!(!f.in_hand(c), "the tray's Play plays it");
+}
+
+#[test]
+fn pulling_a_card_up_and_letting_go_plays_it_where_it_lands() {
+    let mut f = Finger::new();
+    // the board scene: you hold battlefield 0, so a unit can go there or to your base
+    let c = f.give("Blazing Scorcher");
+    let (from, to) = (f.at(Hit::Hand(c)), f.at(Hit::Bf(0)));
+    f.down(from);
+    f.slide(from, to, 0.3);
+    assert_eq!(f.app.drag, Some(Hit::Hand(c)), "pulled out of the hand, the card is picked up");
+    assert_eq!(f.app.drop_dest(f.app.g.as_ref().unwrap(), to, &f.app.last_hits), Some(Dest::Bf(0)));
+    f.up(to);
+    assert!(f.g().bfs[0].units.iter().any(|u| u.id == Cid::named("Blazing Scorcher")), "played where it was dropped");
+    // and onto your base
+    runes(f.g(), Dom::Fury, 8);
+    let c = f.give("Blazing Scorcher");
+    let (from, to) = (f.at(Hit::Hand(c)), f.at(Hit::Base));
+    f.down(from);
+    f.slide(from, to, 0.3);
+    f.up(to);
+    assert!(!f.in_hand(c));
+    assert_eq!(f.g().players[H].base.iter().filter(|u| u.id == Cid::named("Blazing Scorcher")).count(), 2);
+}
+
+#[test]
+fn a_card_dragged_back_into_the_hand_is_put_away() {
+    let mut f = Finger::new();
+    let c = f.give("Blazing Scorcher");
+    let (from, up) = (f.at(Hit::Hand(c)), f.at(Hit::Bf(1)));
+    f.down(from);
+    f.slide(from, up, 0.25);
+    assert_eq!(f.app.drag, Some(Hit::Hand(c)));
+    f.slide(up, from, 0.25);
+    assert!(f.app.drag.is_none(), "back in the hand, it's put down");
+    f.up(from);
+    assert!(f.in_hand(c) && matches!(f.app.sel, Sel::None), "nothing played, nothing selected");
+}
+
+#[test]
+fn a_spell_dropped_on_its_target_is_cast_at_it() {
+    let mut f = Finger::new();
+    let e = unit(f.g(), A, Cid::named("Eager Apprentice"), Dest::Bf(1));
+    let c = f.give("Void Seeker");
+    let (from, to) = (f.at(Hit::Hand(c)), f.at(Hit::Unit(e)));
+    f.down(from);
+    f.slide(from, to, 0.3);
+    assert!(matches!(f.app.sel, Sel::Card { mode: Mode::Tg, .. }), "aiming");
+    f.up(to);
+    assert!(!f.in_hand(c), "cast");
+    assert!(f.g().chain.len() == 1 || f.g().unit(e).is_none(), "at the unit it was dropped on");
+    // missing the target: it stays up, waiting for a tap on one
+    f.idle(4.0);
+    assert!(f.g().chain.is_empty(), "the first one resolved");
+    let c = f.give("Void Seeker");
+    let e2 = unit(f.g(), A, Cid::named("Eager Apprentice"), Dest::Bf(1));
+    f.idle(0.1);
+    let (from, miss) = (f.at(Hit::Hand(c)), f.at(Hit::Base));
+    f.down(from);
+    f.slide(from, miss, 0.3);
+    f.up(miss);
+    assert!(f.in_hand(c) && matches!(f.app.sel, Sel::Card { mode: Mode::Tg, .. }));
+    let tg = f.at(Hit::Unit(e2));
+    f.tap(tg);
+    assert!(!f.in_hand(c));
+}
+
+#[test]
+fn holding_a_unit_reads_it_and_dragging_it_moves_it() {
+    let mut f = Finger::new();
+    let u = f.g().players[H].base.iter().find(|u| u.id == Cid::named("Blazing Scorcher")).unwrap().uid;
+    let p = f.at(Hit::Unit(u));
+    f.down(p);
+    f.hold(p, 0.2);
+    assert!(!f.app.grip.unwrap().reading(f.t), "a quick touch isn't a read yet");
+    f.hold(p, 0.4);
+    assert!(f.app.grip.unwrap().reading(f.t), "held still, it reads");
+    f.up(p);
+    assert!(matches!(f.app.sel, Sel::None), "lifting after a read does nothing");
+    // a drag moves it
+    let (from, to) = (f.at(Hit::Unit(u)), f.at(Hit::Bf(0)));
+    f.down(from);
+    f.slide(from, to, 0.3);
+    assert_eq!(f.app.drag, Some(Hit::Unit(u)));
+    f.up(to);
+    assert_eq!(f.g().loc_of(u), Some(Loc::Bf(0)));
+}
+
+#[test]
+fn abilities_sit_beside_what_has_them() {
+    let mut f = Finger::new();
+    // a legend with an ability: tap it, and its ability buttons sit next to it
+    let li = ["Viktor, Herald of the Arcane", "Jinx, Loose Cannon"].into_iter().map(Cid::named).find(|id| {
+        let mut g = f.app.g.clone().unwrap();
+        g.players[H].legend.id = *id;
+        !g.abilities_of(g.players[H].legend.uid).is_empty()
+    });
+    let id = li.expect("a legend with an ability");
+    f.g().players[H].legend.id = id;
+    f.idle(0.1);
+    let lg = f.at(Hit::Legend(H));
+    f.tap(lg);
+    let lr = f.app.last_hits.iter().find(|h| h.1 == Hit::Legend(H)).unwrap().0;
+    let ab = f.app.last_hits.iter().find(|h| matches!(h.1, Hit::Btn(Btn::Ab(_)))).expect("an ability button").0;
+    assert!(ab.center().distance(lr.center()) < 160.0, "beside the legend, not in a tray across the screen");
+    assert!(ab.height() >= 36.0 && ab.width() >= 100.0, "big enough to hit");
+}

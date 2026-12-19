@@ -15,8 +15,7 @@ pub(super) struct Tray {
 }
 
 impl App {
-    pub(super) fn sel_tray(&self, g: &Game, fr: &mut Frame) -> Option<Tray> {
-        let (you, _) = self.seats();
+    pub(super) fn sel_tray(&self, g: &Game) -> Option<Tray> {
         let mut t = Tray { msg: String::new(), col: WARN, btns: vec![] };
         match &self.sel {
             Sel::Card { card, info, hide, p: pr, mode, from_hidden, .. } => {
@@ -118,43 +117,13 @@ impl App {
                     us.len(),
                     if us.len() > 1 { "s" } else { "" }
                 );
-                if us.len() == 1 {
-                    for e in g.abilities_of(us[0]) {
-                        let ok = g.ability_info(you, &e).is_ok();
-                        fr.abil.push(e.clone());
-                        t.btns.push((
-                            super::ab_label(&e),
-                            Btn::Ab(fr.abil.len() - 1),
-                            if ok { accent() } else { slate() },
-                            ok,
-                        ));
-                    }
-                }
                 t.btns.push(("Cancel".into(), Btn::Cancel, slate(), true));
             }
             Sel::Ability { tg, .. } => {
                 t.msg = tg.prompt.clone();
                 t.btns.push(("Cancel".into(), Btn::Cancel, slate(), true));
             }
-            Sel::Inspect(id, Some(uid)) => {
-                t.msg = def(*id).name.to_string();
-                t.col = GOLD2;
-                if g.obj(*uid).is_some_and(|o| o.1 == you) {
-                    for e in g.abilities_of(*uid) {
-                        let ok = g.ability_info(you, &e);
-                        let lab = super::ab_label(&e);
-                        fr.abil.push(e.clone());
-                        t.btns.push((
-                            lab,
-                            Btn::Ab(fr.abil.len() - 1),
-                            if ok.is_ok() { accent() } else { slate() },
-                            ok.is_ok(),
-                        ));
-                    }
-                }
-                t.btns.push(("Close".into(), Btn::Cancel, slate(), true));
-            }
-            Sel::Inspect(id, None) => {
+            Sel::Inspect(id, _) => {
                 t.msg = def(*id).name.to_string();
                 t.col = GOLD2;
                 t.btns.push(("Close".into(), Btn::Cancel, slate(), true));
@@ -235,6 +204,8 @@ impl App {
         let targets = self.sel_targets();
         let picked = self.sel_picked();
         let sel_units = self.sel_units();
+        // the place a dragged card or units would land on, lit up
+        let over = self.drop_over(ctx, g);
         // ---------------- layout
         let ctl_w = if tall { 0.0 } else { 118.0 };
         let board = Rect::from_min_max(full.min, pos2(full.right() - ctl_w, full.bottom()));
@@ -566,6 +537,9 @@ impl App {
         }
         let base_dest = self.dest_ok(g, Dest::Base);
         base(fr, my_base, you, ME, base_dest, !tall);
+        if over == Some(Dest::Base) {
+            p.rect_filled(my_base.shrink2(vec2(4.0, 2.0)), 8.0, alpha(OK, 0.16));
+        }
         fr.hits.insert(0, (my_base, Hit::Base, false));
         // ---------------- battlefields: stacked when upright (side by side with three), side by side sideways
         let nb = g.bfs.len();
@@ -597,7 +571,7 @@ impl App {
                 glow(p, r, 10.0, 0.0, WARN, 14.0, 0.65 + 0.35 * (now as f32 * 4.0).sin());
             }
             if dest {
-                glow(p, r, 10.0, 0.0, OK, 14.0, 0.8);
+                glow(p, r, 10.0, 0.0, OK, if over == Some(Dest::Bf(i)) { 22.0 } else { 14.0 }, 0.8);
             }
             // the battlefield card's art is the ground the units stand on
             shadow(p, r, 10.0, 0.0, 1.0);
@@ -649,6 +623,9 @@ impl App {
                     },
                 ),
             );
+            if over == Some(Dest::Bf(i)) {
+                p.rect_filled(r, 10.0, alpha(OK, 0.16));
+            }
             fr.hits.push((r, Hit::Bf(i), false));
             motion::anchor(motion::spot(motion::BF, i), r);
             // the band across the middle: name, who holds it, a hidden card
@@ -882,8 +859,9 @@ impl App {
         };
         self.draw_hand(p, hand_r, g, now, fr, if tall { 0.76 } else { 0.56 });
         // ---------------- the selection's tray (or what's going on)
-        if !replay {
-            let tray = self.sel_tray(g, fr);
+        // (while a card is being dragged, the words by the finger say what letting go does)
+        if !replay && !matches!(self.drag, Some(Hit::Hand(_))) {
+            let tray = self.sel_tray(g);
             match tray {
                 Some(t) if tall => {
                     // over the bar: the message, then the buttons in a row (two rows when there are many)
@@ -1064,26 +1042,10 @@ impl App {
                 );
             }
         }
-        if let Some(src) = self.arrow_source(fr) {
-            if let Some(pt) = ctx.pointer_hover_pos() {
-                if self.drag.is_some() || (!phone::touch() && !matches!(self.sel, Sel::Card { mode: Mode::Ready, .. }))
-                {
-                    arrow_curve(p, src, pt, if matches!(self.sel, Sel::Units(_)) { ME } else { WARN }, now);
-                }
-            }
+        if !replay && !self.puzzle_locked() && self.drag.is_none() {
+            self.ability_bubbles(p, board, g, fr);
         }
-        if let (Some(Hit::Hand(uid)), Some(pt)) = (self.drag, ctx.pointer_hover_pos()) {
-            if let Some(c) = g.card_in_hand(you, uid) {
-                if matches!(&self.sel, Sel::Card { mode: Mode::Ready | Mode::Loc, .. }) {
-                    card_face(
-                        p,
-                        Rect::from_center_size(pt - vec2(0.0, 50.0), vec2(80.0, 112.0)),
-                        c.id,
-                        CardLook { glow: Some(OK), alpha: 0.85, ..Default::default() },
-                    );
-                }
-            }
-        }
+        self.draw_drag(ctx, p, board, g, now, fr);
         if let Some((id, t0)) = self.spot {
             let t = ((now - t0) / 1.4) as f32;
             if t < 1.0 {
@@ -1321,15 +1283,22 @@ impl App {
         if !phone::touch() || self.drag.is_some() {
             return;
         }
-        let held = ctx.input(|i| {
-            i.pointer.primary_down()
-                && i.pointer.time_since_last_movement() > 0.4
-                && i.pointer.press_start_time().is_some_and(|t| i.time - t > 0.4)
-        });
+        // in a game a finger reads as touch.rs decides: at once on your hand, after a still moment
+        // elsewhere, and on whatever it slides to after that
+        let held = if self.screen == Screen::Game {
+            let now = ctx.input(|i| i.time);
+            self.grip.is_some_and(|gr| gr.reading(now))
+        } else {
+            ctx.input(|i| {
+                i.pointer.primary_down()
+                    && i.pointer.time_since_last_movement() > 0.4
+                    && i.pointer.press_start_time().is_some_and(|t| i.time - t > 0.4)
+            })
+        };
         if !held {
             return;
         }
-        let Some(at) = ctx.input(|i| i.pointer.latest_pos()) else { return };
+        let Some(at) = self.fake_at.or_else(|| ctx.input(|i| i.pointer.latest_pos())) else { return };
         let reveal = self.screen == Screen::Replay && self.viewer.as_ref().is_some_and(|v| v.reveal);
         let Some(h) = self.cur_hover else { return };
         let Some(id) = self.hit_card(g, h, reveal) else { return };
@@ -1339,6 +1308,114 @@ impl App {
         };
         self.reader_overlay(p, full, at, id, live.as_ref());
     }
+    /// What's being dragged, under the finger: a card (big, lifted clear of the finger, with a line
+    /// saying what letting go does), or an arrow to where units or a targeted card would go.
+    fn draw_drag(&self, ctx: &egui::Context, p: &Painter, board: Rect, g: &Game, now: f64, fr: &Frame) {
+        let you = self.seats().0;
+        let Some(pt) = self.pointer_at(ctx) else { return };
+        let aiming = matches!(self.sel, Sel::Card { mode: Mode::Tg | Mode::Sac, .. });
+        let card_up = matches!(self.drag, Some(Hit::Hand(_))) && !aiming;
+        if let Some(src) = self.arrow_source(fr) {
+            if (self.drag.is_some() && !card_up)
+                || (!phone::touch() && !matches!(self.sel, Sel::Card { mode: Mode::Ready, .. }))
+            {
+                arrow_curve(p, src, pt, if matches!(self.sel, Sel::Units(_)) { ME } else { WARN }, now);
+            }
+        }
+        let over = phone::pick(pt, &self.last_hits);
+        let dest = self.drop_dest(g, pt, &self.last_hits);
+        let hint = self.fling_hint(g, over, dest);
+        // the card rides above the finger, so the finger doesn't hide it
+        let mut top = pt.y - 26.0;
+        if let (Some(Hit::Hand(uid)), true) = (self.drag, card_up) {
+            if let Some(c) = g.card_in_hand(you, uid) {
+                let ok = hint.as_ref().is_some_and(|h| h.1 == OK);
+                let sz = vec2(96.0, 134.0);
+                let mut r = Rect::from_center_size(pt - vec2(0.0, sz.y / 2.0 + 30.0), sz);
+                r = r.translate(vec2(0.0, (board.top() + 34.0 - r.top()).max(0.0)));
+                let r = motion::place(motion::uid(uid), r);
+                shadow(p, r, 8.0, 0.0, 1.0);
+                card_face(
+                    p,
+                    r,
+                    c.id,
+                    CardLook {
+                        glow: Some(if ok { OK } else { WARN }),
+                        angle: ((pt.x - board.center().x) / board.width()) * 0.12,
+                        ..Default::default()
+                    },
+                );
+                top = r.top();
+            }
+        }
+        if let Some((txt, col)) = hint {
+            let f = bold(12.5);
+            let w = p.layout_no_wrap(txt.clone(), f.clone(), TXT).size().x + 24.0;
+            let w = w.min(board.width() - 12.0);
+            // over the card, or under the finger when the card is up against the top
+            let y = if top - 18.0 < board.top() + 64.0 { pt.y + 46.0 } else { top - 18.0 };
+            let c = pos2(pt.x.clamp(board.left() + 6.0 + w / 2.0, board.right() - 6.0 - w / 2.0), y);
+            let r = Rect::from_center_size(c, vec2(w, 26.0));
+            p.rect_filled(r, 13.0, alpha(BG0, 0.94));
+            outline_rr(p, r, 13.0, 0.0, Stroke::new(1.2, col));
+            text_rot(p, r.center(), Align2::CENTER_CENTER, &clip_text(p, &txt, f.clone(), w - 16.0), f, col, 0.0);
+        }
+    }
+
+    /// The selected unit's, gear's or legend's abilities, as buttons beside it (over it when there's
+    /// room, else under it). One you can't use now says why when tapped.
+    fn ability_bubbles(&self, p: &Painter, board: Rect, g: &Game, fr: &mut Frame) {
+        let you = self.seats().0;
+        let src = match &self.sel {
+            Sel::Units(us) if us.len() == 1 => us[0],
+            Sel::Inspect(_, Some(uid)) if g.obj(*uid).is_some_and(|o| o.1 == you) => *uid,
+            _ => return,
+        };
+        let es = g.abilities_of(src);
+        if es.is_empty() {
+            return;
+        }
+        let legend = (0..g.players.len()).find(|pi| g.players[*pi].legend.uid == src);
+        let Some(at) = fr.hits.iter().rev().find(|h| match h.1 {
+            Hit::Unit(u) | Hit::Gear(u) => u == src,
+            Hit::Legend(pi) => Some(pi) == legend,
+            _ => false,
+        }) else {
+            return;
+        };
+        let at = at.0;
+        let f = bold(13.0);
+        let labels: Vec<String> = es.iter().map(super::ab_label).collect();
+        let w = labels
+            .iter()
+            .map(|l| p.layout_no_wrap(l.clone(), f.clone(), TXT).size().x + 30.0)
+            .fold(120.0f32, f32::max)
+            .min(board.width() - 12.0);
+        let (h, gap) = (40.0, 6.0);
+        let stack = es.len() as f32 * (h + gap) - gap;
+        let above = at.top() - 8.0 - stack >= board.top() + 4.0;
+        let y0 = if above { at.top() - 8.0 - stack } else { at.bottom() + 8.0 };
+        let x = at.center().x.clamp(board.left() + 6.0 + w / 2.0, board.right() - 6.0 - w / 2.0);
+        for (j, (e, lab)) in es.iter().zip(labels).enumerate() {
+            let ok = g.ability_info(you, e).is_ok();
+            let r = Rect::from_center_size(pos2(x, y0 + j as f32 * (h + gap) + h / 2.0), vec2(w, h));
+            let b = Btn::Ab(fr.abil.len());
+            fr.abil.push(e.clone());
+            shadow(p, r, 10.0, 0.0, 1.0);
+            button_look(
+                p,
+                r,
+                &clip_text(p, &lab, f.clone(), w - 16.0),
+                if ok { accent() } else { slate() },
+                if ok { ON_ACCENT } else { DIM },
+                self.cur_hover == Some(Hit::Btn(b)),
+                true,
+                0.0,
+            );
+            fr.hits.push((r, Hit::Btn(b), false));
+        }
+    }
+
     /// A card's reader beside (not under) the finger at `at`.
     pub(super) fn reader_overlay(&self, p: &Painter, full: Rect, at: Pos2, id: Cid, live: Option<&Live>) {
         let tall = full.height() >= full.width();
@@ -1495,6 +1572,10 @@ impl App {
                         .replace("Click ", "Tap ")
                         .replace("click ", "tap ")
                         .replace(": click its card", ": tap its card")
+                        .replace(
+                            "or drag it there.",
+                            "or pull it up out of your hand and let go on its target or place (back in your hand puts it away). Hold any card to read it; lifting your finger then does nothing.",
+                        )
                 } else {
                     HELP_TEXT.to_string()
                 };

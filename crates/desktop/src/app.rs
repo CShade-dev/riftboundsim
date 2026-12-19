@@ -30,6 +30,7 @@ mod stats_ui;
 mod table_ui;
 mod theory_ui;
 mod top_ui;
+mod touch;
 mod updates_ui;
 use board::*;
 use decks_ui::clip_text;
@@ -355,6 +356,8 @@ struct Frame {
     tips: Vec<(Rect, String)>,
     /// phone pages that scroll: (area, page id, how far it can scroll)
     pages: Vec<(Rect, u16, f32)>,
+    /// the game's hand: a card pulled up out of it is picked up, and dropped back in it is put away
+    hand_area: Option<Rect>,
 }
 impl Frame {
     /// A layer drawn over everything so far (the log, the rules, a pile, the phone's drawer): what's
@@ -446,6 +449,11 @@ pub struct App {
     banner: Option<(String, Color32, f64)>,
     score_pulse: Vec<f64>,
     drag: Option<Hit>,
+    /// a finger on the game board (touch): what it went down on and what it has become
+    grip: Option<touch::Grip>,
+    /// screenshots: where the pointer pretends to be (RB_HOVER, or the piece RB_FINGER aims at)
+    fake_at: Option<Pos2>,
+    scene_finger: Option<Hit>,
     pick: Vec<u32>,
     amap: Vec<(u32, i32)>,
     pick_loc: Option<Dest>,
@@ -554,6 +562,10 @@ impl App {
         }
         if std::env::var("RB_SCENE").as_deref() == Ok("board") {
             a.scene_board();
+            // a finger on it: a card pulled up (card), aimed (aim), read (read), abilities (ability)
+            if let Ok(k) = std::env::var("RB_FINGER") {
+                a.scene_finger(&k);
+            }
         }
         if std::env::var("RB_SCENE").as_deref() == Ok("xp") {
             a.scene_board();
@@ -782,6 +794,9 @@ impl App {
             banner: None,
             score_pulse: vec![-10.0; 4],
             drag: None,
+            grip: None,
+            fake_at: None,
+            scene_finger: None,
             pick: vec![],
             amap: vec![],
             pick_loc: None,
@@ -1423,7 +1438,7 @@ impl App {
         let a = Action::Play {
             uid: if from_hidden.is_some() { None } else { Some(card.uid) },
             from_hidden: *from_hidden,
-            loc: if info.locs.is_some() { Some(p.loc.unwrap_or(Dest::Base)) } else { None },
+            loc: info.locs.as_ref().map(|l| p.loc.or_else(|| (l.len() == 1).then(|| l[0])).unwrap_or(Dest::Base)),
             targets: p.targets.clone(),
             accelerate: p.accelerate && info.can_accel,
             discount: p.discount,
@@ -2012,6 +2027,12 @@ impl App {
             let (a, b) = v.split_once(',')?;
             Some(pos2(a.trim().parse().ok()?, b.trim().parse().ok()?))
         });
+        // (a screenshot scene of a finger on the board points it at a piece: RB_FINGER)
+        let fake = fake.or_else(|| {
+            let h = self.scene_finger?;
+            self.last_hits.iter().rev().find(|x| x.1 == h).map(|x| x.0.center())
+        });
+        self.fake_at = fake;
         // with fingers there's only "hover" while one is down
         let hp = fake
             .or_else(|| ctx.input(|i| if touch && !i.pointer.primary_down() { None } else { i.pointer.hover_pos() }));
@@ -2153,8 +2174,11 @@ impl App {
         } else {
             None
         };
+        // a finger on the game board has its own taps (see touch.rs)
+        let fingers = touch && self.screen == Screen::Game && !self.upd;
+        let clicked = if fingers { self.touch_tap(&ctx, now).is_some() } else { resp.clicked() };
         // the phone board's drawer: ☰ opens and closes it, anything chosen in it closes it
-        if self.form.phone() && matches!(self.screen, Screen::Game | Screen::Replay) && resp.clicked() {
+        if self.form.phone() && matches!(self.screen, Screen::Game | Screen::Replay) && clicked {
             match pointer.and_then(|pos| top_hit(pos, &fr.hits)) {
                 Some(Hit::Btn(Btn::PhDrawer)) => {
                     self.ph.drawer = !self.ph.drawer;
@@ -2188,7 +2212,9 @@ impl App {
             }
         } else if let Some(g) = g_opt.as_mut().filter(|_| self.screen == Screen::Game) {
             let locked = self.puzzle_locked();
-            if resp.drag_started() && !locked {
+            if fingers {
+                self.touch_input(&ctx, g, &fr, now);
+            } else if resp.drag_started() && !locked {
                 let origin = ctx.input(|i| i.pointer.press_origin()).unwrap_or_default();
                 let h = top_hit(origin, &fr.hits);
                 match h {
@@ -2215,7 +2241,8 @@ impl App {
                     _ => {}
                 }
             }
-            if resp.drag_stopped() {
+            if fingers {
+            } else if resp.drag_stopped() {
                 if self.drag.take().is_some() {
                     if let Some(pos) = pointer {
                         if let Some(h) = top_hit(pos, &fr.hits) {
