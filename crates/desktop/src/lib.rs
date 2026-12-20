@@ -65,13 +65,15 @@ pub fn run_desktop() -> eframe::Result<()> {
         })
         .unwrap_or([1480.0f32, 920.0]);
     let min = if size[0] < 1120.0 || size[1] < 740.0 { [320.0, 320.0] } else { [1120.0, 740.0] };
-    let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Riftbound Practice")
-            .with_inner_size(size)
-            .with_min_inner_size(min),
-        ..Default::default()
-    };
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Riftbound Practice")
+        .with_inner_size(size)
+        .with_min_inner_size(min);
+    // the app's icon on the window and the taskbar (a Mac's Dock takes it from the .app instead)
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")) {
+        viewport = viewport.with_icon(icon);
+    }
+    let opts = eframe::NativeOptions { viewport, ..Default::default() };
     start(opts)
 }
 

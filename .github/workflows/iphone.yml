@@ -1,8 +1,11 @@
-name: iPhone app
+name: Apps
 
 # Every push to main: build the iPhone app (an unsigned .ipa; SideStore signs it with your Apple ID
-# as it installs it), release it, and publish the SideStore source and the live content (cards,
-# puzzles, decks) the app checks for. See docs/UPDATES.md for the one-time setup.
+# as it installs it), the Windows .exe and the Mac app, release all three, and publish the SideStore
+# source, the download page and the live content (cards, puzzles, decks) the apps check for. See
+# docs/UPDATES.md for the one-time setup.
+#
+# Started by hand on another branch (Run workflow), it only builds: nothing is released or published.
 #
 # Where it publishes:
 # - by default, this repository: the .ipa as a release, the rest on its GitHub Pages site
@@ -11,8 +14,8 @@ name: iPhone app
 #   the secret UPDATES_TOKEN (a token that can write to it), everything goes there instead, so this
 #   repository, with the code, can stay private.
 #
-# Only the iPhone build runs on macOS (its minutes cost the most on a private repository); the
-# checks and the publishing run on Linux.
+# The iPhone and Mac builds run on macOS and the Windows build on Windows (their minutes cost the
+# most on a private repository); the checks and the publishing run on Linux.
 
 on:
   push:
@@ -25,7 +28,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: iphone-app
+  group: apps-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -114,9 +117,60 @@ jobs:
           name: ipa
           path: ios/build/Riftbound.ipa
 
-  # the release, the SideStore source and the content, wherever they go
+  # the Windows app: one .exe, everything inside it
+  windows:
+    needs: content
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust
+        run: rustup update stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+      - name: Build the app
+        shell: bash
+        env:
+          RB_CONTENT_URL: ${{ needs.content.outputs.base }}/content/manifest.json
+          RB_BUILD: ${{ github.run_number }}
+        run: |
+          export RB_BUILD_TIME="$(date -u +%s)"
+          cargo build --release -p riftbound --bin riftbound
+          mkdir -p build
+          cp target/release/riftbound.exe build/Riftbound-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/Riftbound-Windows.exe
+
+  # the Mac app: Riftbound.app for Apple silicon and Intel, zipped
+  mac:
+    needs: content
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust
+        run: rustup update stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mac
+      - name: Build the app
+        env:
+          RB_CONTENT_URL: ${{ needs.content.outputs.base }}/content/manifest.json
+          RB_BUILD: ${{ github.run_number }}
+        run: tools/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build/mac/Riftbound-Mac.zip
+
+  # the release, the SideStore source, the download page and the content, wherever they go. Only from
+  # main, and only with the iPhone build; a Windows or Mac build that failed is left out, not waited for.
   publish:
-    needs: [content, ipa]
+    needs: [content, ipa, windows, mac]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.content.result == 'success' && needs.ipa.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -134,13 +188,25 @@ jobs:
         with:
           name: ipa
           path: build
+      - uses: actions/download-artifact@v4
+        if: needs.windows.result == 'success'
+        with:
+          name: windows
+          path: build
+      - uses: actions/download-artifact@v4
+        if: needs.mac.result == 'success'
+        with:
+          name: mac
+          path: build
       - name: Release the build
         env:
           GH_TOKEN: ${{ vars.UPDATES_REPO && secrets.UPDATES_TOKEN || github.token }}
         run: |
           target="${UPDATES_REPO:-$GITHUB_REPOSITORY}"
-          gh release create "$TAG" build/Riftbound.ipa --repo "$target" --title "Riftbound $APP_VERSION (build $GITHUB_RUN_NUMBER)" --notes "$(git log -1 --pretty=%B)" \
-            || gh release upload "$TAG" build/Riftbound.ipa --repo "$target" --clobber
+          files=(build/Riftbound.ipa)
+          for f in build/Riftbound-Windows.exe build/Riftbound-Mac.zip; do [ -f "$f" ] && files+=("$f"); done
+          gh release create "$TAG" "${files[@]}" --repo "$target" --title "Riftbound $APP_VERSION (build $GITHUB_RUN_NUMBER)" --notes "$(git log -1 --pretty=%B)" \
+            || gh release upload "$TAG" "${files[@]}" --repo "$target" --clobber
       - name: The SideStore source
         run: |
           curl -fsSL "$BASE/apps.json" -o prev-apps.json || rm -f prev-apps.json
@@ -148,14 +214,25 @@ jobs:
             --url "$DL/$TAG/Riftbound.ipa" --version "$APP_VERSION" --build "$GITHUB_RUN_NUMBER" \
             --notes "$(git log -1 --pretty=%s)" --base "$BASE" --owner "$GITHUB_REPOSITORY_OWNER" --bundle-id "$BUNDLE_ID"
           cp ios/Riftbound/Assets.xcassets/AppIcon.appiconset/icon-1024.png site/icon.png
+          desktop=""
+          if [ -f build/Riftbound-Windows.exe ]; then
+            desktop="$desktop<p><a style=\"color:#f0b549\" href=\"$DL/$TAG/Riftbound-Windows.exe\">Download for Windows</a><br>
+          <span style=\"opacity:.6\">If Windows stops it, choose More info, then Run anyway.</span></p>"
+          fi
+          if [ -f build/Riftbound-Mac.zip ]; then
+            desktop="$desktop<p><a style=\"color:#f0b549\" href=\"$DL/$TAG/Riftbound-Mac.zip\">Download for Mac</a><br>
+          <span style=\"opacity:.6\">Unzip it and open Riftbound. The first time, macOS won't open it: go to System Settings, Privacy &amp; Security, and choose Open Anyway.</span></p>"
+          fi
           cat > site/index.html <<HTML
           <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
           <title>Riftbound builds</title>
-          <body style="font-family:-apple-system,sans-serif;background:#0b1628;color:#e9dfc6;padding:24px">
+          <body style="font-family:-apple-system,sans-serif;background:#1d2024;color:#e9dfc6;padding:24px;max-width:640px">
           <h1>Riftbound</h1><p>Build $GITHUB_RUN_NUMBER (version $APP_VERSION).</p>
+          <h3>iPhone</h3>
           <p><a style="color:#f0b549" href="sidestore://source?url=$BASE/apps.json">Add to SideStore</a> ·
           <a style="color:#f0b549" href="$DL/$TAG/Riftbound.ipa">Download the .ipa</a></p>
           <p>Source address: $BASE/apps.json</p>
+          ${desktop:+<h3>Computer</h3>$desktop}
           <p style="opacity:.6">Unofficial fan project, not made or endorsed by Riot Games.</p></body>
           HTML
       - name: Publish to the updates repository

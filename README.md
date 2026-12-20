@@ -52,7 +52,7 @@ You build it yourself on a Mac with Xcode (free):
 
 With a free Apple ID the app works for 7 days, then you press Run again to refresh it. A paid developer account makes that a year. `./ios/build.sh sim` also builds for the iOS Simulator.
 
-**Updates without Xcode.** Put the project on GitHub and every push builds the app there (GitHub Actions, `.github/workflows/iphone.yml`); SideStore on the phone offers each build as an update and re-signs it every 7 days on its own. Card data, puzzles and decks also update by themselves, with no build at all: the app downloads them in the background and uses them from the next start (More › Updates). One-time setup: [docs/UPDATES.md](docs/UPDATES.md).
+**Updates without Xcode.** Put the project on GitHub and every push builds the app there (GitHub Actions, `.github/workflows/iphone.yml`, which also builds the Windows `.exe` and the Mac app and puts all three on the release and the download page); SideStore on the phone offers each build as an update and re-signs it every 7 days on its own. Card data, puzzles and decks also update by themselves, with no build at all: the app downloads them in the background and uses them from the next start (More › Updates). One-time setup: [docs/UPDATES.md](docs/UPDATES.md).
 
 On the phone:
 

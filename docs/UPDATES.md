@@ -48,13 +48,33 @@ git push -u origin main
    - Secrets › New repository secret: name `UPDATES_TOKEN`, the token as the value.
    - Variables › New repository variable: name `UPDATES_REPO`, value `YOUR-NAME/riftbound-updates`.
 
-Every push to `main` now runs **iPhone app** (the Actions tab shows it). The first run takes
+Every push to `main` now runs **Apps** (the Actions tab shows it). The first run takes
 longer (nothing is cached yet). When it's green, the source is at:
 
 - public repository: `https://YOUR-NAME.github.io/riftbound/apps.json`
 - private + updates repository: `https://raw.githubusercontent.com/YOUR-NAME/riftbound-updates/main/apps.json`
 
-(The run also makes an `index.html` next to it with an **Add to SideStore** link.)
+(The run also makes an `index.html` next to it with an **Add to SideStore** link and the computer
+downloads below.)
+
+### Windows and Mac
+
+The same run builds the computer versions and attaches them to the same release as the `.ipa`:
+`Riftbound-Windows.exe` (one file, everything inside) and `Riftbound-Mac.zip` (`Riftbound.app` for
+Apple silicon and Intel Macs, made by `tools/build_mac.sh`). The download page links both. Neither
+is signed with a paid certificate, so each asks once:
+
+- Windows: SmartScreen says it protected your PC. Choose **More info**, then **Run anyway**.
+- Mac: unzip it and open Riftbound. macOS refuses the first time; go to System Settings › Privacy &
+  Security and choose **Open Anyway**.
+
+They don't update themselves: download the newer one from the page and replace the old file. Your
+decks, replays and settings live in your user folder, not next to the app, so nothing is lost. The
+card data, puzzles and decks still update in the background like on the phone.
+
+If a Windows or Mac build fails, the iPhone build is still released and the page leaves that link
+out. Started by hand on another branch (Actions › Apps › Run workflow), the run only builds and
+publishes nothing, which is how to try a change to the workflow before merging it.
 
 ### 2. Install SideStore on the iPhone
 
@@ -93,7 +113,7 @@ the App Store and doesn't count.
 
 Edit the data in the repository and push: `crates/engine/data/cards.json` (card data),
 `crates/engine/data/puzzles.json.z` (the puzzles: `cargo run --release --example puzzles -- build …`
-or `-- prune`), `decks/meta/manifest.json` and `decks/top/manifest.json`. The **iPhone app** run
+or `-- prune`), `decks/meta/manifest.json` and `decks/top/manifest.json`. The **Apps** run
 checks the set the way the app will use it (the card data keeps every card the app knows, every
 deck imports, every puzzle still wins) and refuses to publish one that fails. The version only goes
 up when a file changed. Phones pick it up within 6 hours, or at once with Check Now; it's used at
