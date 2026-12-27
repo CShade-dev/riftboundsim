@@ -1348,10 +1348,13 @@ fn friends_at_an_online_table() {
             }
             a.g = Some(g);
         }
-        // once, knock a friend's copy out of step: the next move's digest catches it
+        // once, knock a friend's copy out of step: the next move's digest catches it. Not while a
+        // prompt is open on that copy: answering re-runs the action from the snapshot taken before
+        // it, which undoes the damage (state_hash doesn't cover the snapshot), and nothing is caught.
         if !corrupted
             && host.g.as_ref().map_or(0, |g| g.rec.inputs().len()) > 60
             && host.g.as_ref().is_some_and(|g| g.winner.is_none())
+            && guests[0].g.as_ref().is_some_and(|g| g.pending.is_none())
         {
             if let Some(g) = guests[0].g.as_mut() {
                 g.turn_num += 1;
