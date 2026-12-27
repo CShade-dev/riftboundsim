@@ -389,10 +389,13 @@ pub fn synth(s: Sfx) -> Vec<f32> {
 pub struct Settings {
     pub volume: f32,
     pub muted: bool,
+    /// lighter board effects: no shaking, no big entrances, fewer particles (Rules › Effects)
+    #[serde(default)]
+    pub light_fx: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.6, muted: false }
+        Settings { volume: 0.6, muted: false, light_fx: false }
     }
 }
 
@@ -695,10 +698,10 @@ mod tests {
         s.play(Sfx::Hit);
         s.play(Sfx::Score);
         assert_eq!(s.played, vec![Sfx::Hit, Sfx::Score], "a second hit right away is one hit");
-        s.set(Settings { volume: 0.6, muted: true });
+        s.set(Settings { volume: 0.6, muted: true, light_fx: false });
         s.play(Sfx::Win);
         assert_eq!(s.played.len(), 2, "muted plays nothing");
-        s.set(Settings { volume: 0.0, muted: false });
+        s.set(Settings { volume: 0.0, muted: false, light_fx: false });
         s.play(Sfx::Win);
         assert_eq!(s.played.len(), 2, "volume 0 plays nothing");
     }

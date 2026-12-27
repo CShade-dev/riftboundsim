@@ -655,3 +655,58 @@ target picking and ability buttons.
 
 - On a real iPhone: the thresholds (10 points for a tap, 0.35 s to read, 0.12 s on the hand) are guesses
   from common phone defaults. Tell me if taps feel missed or reads feel slow.
+
+# Pass 14: a game, not a sim (Dec 26, 2026)
+
+Asked for: check that everything runs correctly and efficiently, then make the simulator feel like a game:
+extra animations for certain cards, a board that feels like an actual game of Riftbound. Picked: the look of
+a Riot digital card game, special animations for champions, legends and big spells, desktop and phone alike.
+What it looks like and why: DESIGN.md, "a Riot digital game".
+
+## The audit
+
+Every check, run on the new engine code (it only adds effects, which aren't part of the state hash):
+- Full suite green (below). `sim 300`: 0 unfinished, 0 stuck. `qa 600 random` and `qa 200 meta`: 0 panics; the
+  only flag is the known Orianna showdown at the start of a turn (pass 1, a correct ruling). `cardcheck`:
+  nothing new. `offerfuzz 40`: 0 refused. `replaycheck 60`: 0 differ. `puzzles check`: 646, 0 broken.
+  `partials`: 0.
+
+## Bugs found and fixed
+
+| Area | Bug | Fix |
+|---|---|---|
+| App | A conquest's point flew from the wrong battlefield. `FxKind::Conquer` carried the player, and the app read it as a battlefield index (seat 0 conquering battlefield 1 sent the point from battlefield 0). A point from a card flew from whichever battlefield you held. | The engine says where a point came from: `Conquer { pi, bf }`, `Score { pi, bf }` (`None` for a card's point). |
+| App | Every screen repainted at full speed all the time, menus included (fans on a laptop, battery on a phone). | Continuous repaint only in a game, while something moves or while the pointer is down or moving; otherwise every 33 ms. |
+| App | A choice that came right after a champion's play (Jinx's "discard 2") opened over its entrance. | The prompt waits for the entrance (`Cine::holds_prompt`). |
+
+## What changed
+
+- The board is an arena: each battlefield's art washed wide behind its half, framed zones with gilded corners,
+  a showdown lights its battlefield. Legends flare when they act.
+- `vfx.rs`: one particle and light system drawn as a single mesh (18 looks, flying shots, rings, lightning,
+  beams, columns, rays, flashes, screen shake, motes over the board).
+- `app/cine.rs`: the engine's effects become sequences. Champions make an entrance; big spells show their card,
+  then their effect travels in its own look (about 100 champion looks and the named spell signatures); damage,
+  jolts and deaths wait until the effect lands; the AI waits for a sequence (never more than 3.2 s; never with
+  a friend). New engine effects for it: `Activate`, `Resolve`.
+- Rules panel: Effects Full / Light (Light: no entrances or big cast cards, no shake, fewer particles).
+
+## Checked
+
+- Full suite: engine 67 and its integration tests (2 + 3 + 1 + 11 + 7 + 38 + 50 + 44), desktop 99 + 2 ignored,
+  with 3 new sequence tests (a champion's entrance hides the unit, holds the AI and the next choice, then
+  lands; a spell's damage number and death wait for the missile; Light skips the entrances) and 3 vfx tests
+  (every look bursts, lands and clears up; Light is lighter and never shakes; particles never pass the cap).
+  fmt and clippy `-D warnings` clean.
+- `frame_time` now covers the board (headless layout on this machine, no GPU): quiet 0.95 ms a frame, a rocket
+  sequence 1.3 ms, a champion's entrance 3.2 ms, 1,425 particles 3.5 ms, Light at its cap 1.3 ms.
+  Menu screens unchanged (0.03 to 0.9 ms).
+- `layout_audit`: the board has no findings at any size; the 264 findings are on menu screens this change
+  didn't touch.
+- Stills of every sequence (`RB_SCENE=board RB_FX=…`) on desktop and at 393×852, 852×393 and 375×667.
+
+## Not tested here
+
+- Real card art (stand-in art made locally; the CDN isn't reachable here) and a real GPU.
+- How the waits feel over a whole game: tell me if a sequence feels long. Light keeps games quick.
+- A real iPhone's frame rate with many particles (Light caps them at 500).
