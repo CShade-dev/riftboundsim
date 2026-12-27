@@ -711,3 +711,65 @@ Every check, run on the new engine code (it only adds effects, which aren't part
 - Real card art (stand-in art made locally; the CDN isn't reachable here) and a real GPU.
 - How the waits feel over a whole game: tell me if a sequence feels long. Light keeps games quick.
 - A real iPhone's frame rate with many particles (Light caps them at 500).
+
+# Pass 15: theorycraft, faster (Dec 26, 2026)
+
+Asked for: make a theorycraft run about 10x faster. Picked: engine speedups that leave every game
+the same, plus a smarter tuner, with the final test still all Hard games.
+
+## Where the time went
+
+A theorycraft run is Hard against Hard, and one Hard game took about 10 s on one core here
+(`aibench`). callgrind on a stretch of Hard play: about half of it was the memory allocator (malloc
+and free) and copying positions, a fifth was copying the game log into every look-ahead copy,
+and `listeners()` built a fresh list for every static it checked.
+
+## Faster games, every game the same
+
+| Change | Hard game (one core here) |
+|---|---|
+| Before | 10.1 s |
+| mimalloc as the allocator (app, not iOS; batch examples) + quiet look-ahead copies (no log or fx entries; the counters still count) | 3.1 s |
+| `listeners()` an iterator, not a new list each call | 2.8 s |
+
+Normal: 0.124 s → 0.041 s. `aibench 6 60` prints a fingerprint of every game (steps, turn, winner,
+state hash): identical before and after each step. Theorycraft games are quiet too, and inside a pool
+of game threads each game's Hard search keeps to one thread (it used to start up to 4 threads per
+wave of futures on top of the pool: on a many-core PC that was dozens of threads fighting over the
+cores; Hard's pick doesn't depend on it). The belief code's pool fill kept its weights instead of
+working them out again for every card it picked.
+
+## A smarter tuner
+
+- **Normal screen.** Each round tries 6 swaps with 12 Normal games per meta deck each, on the current
+  list's seeds, and plays out only the best one with Hard, if Normal doesn't call it worse.
+- **Early stop.** A swap's Hard games stop once it clearly can't beat the current list by the 2-point
+  bar (after a quarter of the games: the rest guessed from the current list's results in them plus the
+  swap's gain so far, with two standard errors of slack). The confirmation on fresh games does the same.
+- **Untouched:** the final test (every game, Hard, fresh seeds) and the rule that the tuned list is only
+  kept if it tests at least as well as the starting list there.
+
+`screencheck` (12 random swaps from the Jinx, Loose Cannon list, 12 Normal and 4 Hard games per meta
+deck each): Normal and Hard results correlate at 0.33. A single swap's 80 Hard games are mostly noise
+(spread about 6 points); Normal's 240 games on the same seeds are much tighter, and it called 11 of 12
+random swaps from a tuned list worse. The final Hard test is what keeps the result honest.
+
+## Before and after, same run
+
+`theory "Jinx, Loose Cannon" --tune 300 --final 4 --threads 2` on this 2-core machine:
+
+| | Before | After |
+|---|---|---|
+| Swaps looked at in 5 minutes of tuning | 1 (cut off by the clock, unfinished) | 18 (3 given Hard games, the last cut off by the clock) |
+| Final test (80 Hard games) | 256 s | 76 s |
+| Whole run | 556 s | 376 s |
+| Final result | 46.2% | 46.2% (the same games) |
+
+The tuning time is the one you choose, so the whole run shrinks by the final test's share; the work
+done inside that time is what grew.
+
+## Not tested here
+
+- A many-core PC: the thread change should help more there than on this 2-core machine.
+- Whether the Normal screen picks better swaps over long runs: it's only measured here as agreeing
+  with Hard (0.33) on 12 swaps.

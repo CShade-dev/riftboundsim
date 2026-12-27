@@ -1,6 +1,11 @@
 //! How well the AI pilots one deck under two smart-flag sets: the deck plays every meta deck
 //! (both seats, the same seeds for both flag sets); the meta decks always use the normal AI.
 //! `cargo run --release --example pilot -- deck.txt [games-per-opponent] [flags-a] [flags-b]`
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::{ai_step_with, AiParams, Policy};
 use rb_engine::*;
 use std::sync::atomic::{AtomicUsize, Ordering};

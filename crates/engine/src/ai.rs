@@ -1260,7 +1260,7 @@ fn smart_choice(g: &Game, req: &Req, sp: &AiParams) -> Option<Ans> {
         }
     }
     let (_, a) = best?;
-    let mut real = g.clone();
+    let mut real = g.search_copy();
     real.answer(p, a.clone()).ok()?;
     Some(a)
 }
@@ -1296,7 +1296,7 @@ pub fn ai_step_with<const N: usize>(g: &mut Game, pols: [&Policy; N]) -> bool {
                     alts.push(Ans::Uid(None));
                 }
                 for alt in alts {
-                    let mut t = g.clone();
+                    let mut t = g.search_copy();
                     if t.answer(req.player(), alt.clone()).is_ok() {
                         return g.answer(req.player(), alt).is_ok();
                     }
@@ -1342,9 +1342,9 @@ use crate::belief::Rng;
 /// One guessed world for a quick look-ahead by `pi` (the real game with SMART_PEEK).
 fn guess_world(g: &Game, pi: usize, p: &AiParams) -> Game {
     if p.smart & SMART_PEEK != 0 {
-        return g.clone();
+        return g.search_copy();
     }
-    let mut c = g.clone();
+    let mut c = g.search_copy();
     let seed = g.seed ^ g.log_n.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ pi as u64;
     let mut r = Rng(seed);
     for o in (0..c.players.len()).filter(|&o| o != pi) {
@@ -1363,7 +1363,7 @@ fn guess_world(g: &Game, pi: usize, p: &AiParams) -> Game {
 
 /// A determinized copy of `g` for `viewer`.
 pub fn determinized(g: &Game, viewer: usize, seed: u64) -> Game {
-    let mut c = g.clone();
+    let mut c = g.search_copy();
     determinize_sized(&mut c, viewer, seed);
     c
 }
@@ -1390,7 +1390,7 @@ fn determinize_sized(g: &mut Game, viewer: usize, seed: u64) {
 /// The old determinization, for comparisons: the opponent's *real* hand, deck and facedown cards
 /// reshuffled together (it knew their exact list).
 pub fn determinized_exact(g: &Game, viewer: usize, seed: u64) -> Game {
-    let mut g = g.clone();
+    let mut g = g.search_copy();
     let mut r = Rng(seed ^ 0xA076_1D64_78BD_642F);
     for o in (0..g.players.len()).filter(|&o| o != viewer) {
         let hand = g.players[o].hand.len();

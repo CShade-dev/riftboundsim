@@ -8,6 +8,11 @@
 //!  [--threads 2] [--only "Rek'Sai,Kai'Sa"] [--out dir] [--min-kept n] [--baseline] [--decks a.txt,b.txt]`
 //! `--baseline` sims the unmodified meta lists instead (what the real lists score in the same gauntlet);
 //! `--decks` sims exactly those deck files instead of the owned builds.
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::Level;
 use rb_engine::catalog::catalog;
 use rb_engine::collection::{missing, parse, Owned};

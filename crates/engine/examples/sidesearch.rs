@@ -10,6 +10,11 @@
 //! `k` copies swapped. The cards brought in across matchups become the sideboard (at most 10, copy
 //! limits counting main deck and sideboard together). Each matchup's plan is then checked against the
 //! plain main deck on new games, and plans that don't hold up are dropped.
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::catalog::catalog;
 use rb_engine::decks::Deck;
 use rb_engine::theory::{self, Record, Shared};

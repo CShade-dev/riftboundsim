@@ -13,6 +13,8 @@ miniz_oxide = "0.8"
 [dev-dependencies]
 # examples/content.rs: the hashes in a content manifest
 sha2 = "0.10"
+# the batch examples (theory, compare, sidesearch, ...) use the app's allocator, so they run as fast
+mimalloc = { version = "0.1", default-features = false }
 
 [lints]
 workspace = true

@@ -32,9 +32,11 @@ rodio = "0.23"
 # the daily puzzle follows your local date
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
-# desktop: OpenGL, the system clipboard
+# desktop: OpenGL, the system clipboard; mimalloc as the memory allocator (the AI copies game
+# states all the time: theorycraft runs about twice as fast as with the system's)
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "clipboard"] }
+mimalloc = { version = "0.1", default-features = false }
 
 # iPhone: Metal (through wgpu), and UIKit for the clipboard, the screen staying on and links
 [target.'cfg(target_os = "ios")'.dependencies]

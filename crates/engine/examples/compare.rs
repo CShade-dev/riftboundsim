@@ -4,6 +4,11 @@
 //! prints its list; `--log n` prints game n of that matchup and stops.
 //! `--me hard` / `--opp hard` put your lists / the meta decks on the Hard AI (default Normal). Hard
 //! looks ahead before every move, so it's much slower: a progress line counts the games.
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::{ai_step_with, Level, Policy};
 use rb_engine::catalog::catalog;
 use rb_engine::theory::{self, Record, Shared};

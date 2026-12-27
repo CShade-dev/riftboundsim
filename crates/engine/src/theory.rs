@@ -7,6 +7,11 @@
 //! - `run` tunes the non-core cards by trying single swaps and keeping those that win more games
 //!   against the meta (common random seeds, then a confirmation on fresh seeds), then tests the
 //!   starting list and the tuned list on new seeds and reports the better one.
+//! - Hard games are dear, so a swap earns them: each round screens a few swaps with cheap Normal
+//!   games (`SCREEN_K` swaps, `NORMAL_PER` games per meta deck, on the same seeds as the current
+//!   list), and only the best of them is played out with the level in `Settings`. Those games stop
+//!   early once the swap clearly can't reach the bar (`games` with a stop rule, on the same seeds as
+//!   the current list's). The final test is untouched: every game, the chosen level, fresh seeds.
 //! - Every game is played by the AI level in `Settings` on both sides: Hard by default (the app
 //!   always uses Hard). Hard is deterministic for a seed, so paired comparisons still hold; a game
 //!   takes a few seconds, so play stops mid-game when the run is stopped or cancelled.
@@ -660,17 +665,22 @@ fn mix(a: u64, b: u64, c: u64) -> u64 {
 
 /// One game of `me` against `opp`, `level` AI on both sides; 1.0 win, 0.0 loss, 0.5 if it stalls.
 /// None if `quit` says to stop before the game ends (checked every step: a Hard step can take a second).
+/// `search` is how many threads Hard's look-ahead may use (None: its own choice); Hard's pick doesn't
+/// depend on it, only how fast it comes.
 pub fn play_one(
     me: &DeckList,
     opp: &DeckList,
     seed: u64,
     me_first: bool,
     level: Level,
+    search: Option<usize>,
     quit: &dyn Fn() -> bool,
 ) -> Option<f32> {
-    let pol = Policy::quick(level);
+    let pol = Policy { threads: search, ..Policy::quick(level) };
     let mut g =
         Game::with_decks([me.clone(), opp.clone()], ["Theory", "Meta"], seed, Some(if me_first { 0 } else { 1 }));
+    // nobody reads these games' logs
+    g.quiet = true;
     let mut steps = 0;
     while g.winner.is_none() && steps < 8000 {
         if quit() {
@@ -691,6 +701,7 @@ pub fn play_one(
 /// `per` games against each opponent (half on the play), spread over `threads`. Same `seed`, same
 /// games: that's what makes two decks comparable on a small sample. Stops (with what's done) when
 /// `quit` says so; a game cut short doesn't count.
+#[allow(clippy::too_many_arguments)]
 pub fn matchups(
     me: &DeckList,
     opps: &[DeckList],
@@ -701,26 +712,53 @@ pub fn matchups(
     quit: &(dyn Fn() -> bool + Sync),
     sh: &Shared,
 ) -> Vec<Record> {
-    let jobs: Vec<(usize, u32)> = (0..opps.len()).flat_map(|j| (0..per).map(move |k| (j, k))).collect();
+    records(&games(me, opps, per, seed, threads, level, quit, sh, &|_| false), opps.len())
+}
+
+/// The games behind `matchups`, one result each (None: not played), in a fixed order: game `k`
+/// against every opponent, then game `k + 1`, so a part of them covers the whole meta. Game
+/// `(opponent j, k)` is the same whichever order the games run in. After every game `stop` sees the
+/// results so far; once it says so, no new game starts and the ones being played are abandoned.
+#[allow(clippy::too_many_arguments)]
+pub fn games(
+    me: &DeckList,
+    opps: &[DeckList],
+    per: u32,
+    seed: u64,
+    threads: usize,
+    level: Level,
+    quit: &(dyn Fn() -> bool + Sync),
+    sh: &Shared,
+    stop: &(dyn Fn(&[Option<f32>]) -> bool + Sync),
+) -> Vec<Option<f32>> {
+    let n = opps.len();
+    let total = n * per as usize;
+    // games side by side already fill the cores: each game's search then stays on its own thread
+    let search = if threads > 1 { Some(1) } else { None };
     let next = AtomicUsize::new(0);
-    let out = Mutex::new(vec![Record::default(); opps.len()]);
+    let halt = AtomicBool::new(false);
+    let out = Mutex::new(vec![None; total]);
+    let quit2 = || quit() || halt.load(Ordering::Relaxed);
     std::thread::scope(|s| {
         for _ in 0..threads.max(1) {
             s.spawn(|| loop {
-                if quit() {
+                if quit2() {
                     return;
                 }
                 let q = next.fetch_add(1, Ordering::Relaxed);
-                let Some(&(j, k)) = jobs.get(q) else { return };
-                let Some(r) = play_one(me, &opps[j], mix(seed, j as u64, k as u64), k % 2 == 0, level, quit) else {
+                if q >= total {
+                    return;
+                }
+                let (j, k) = (q % n, (q / n) as u32);
+                let Some(r) = play_one(me, &opps[j], mix(seed, j as u64, k as u64), k % 2 == 0, level, search, &quit2)
+                else {
                     return;
                 };
                 {
                     let mut o = out.lock().unwrap();
-                    o[j].wins += r;
-                    o[j].games += 1;
-                    if r == 0.5 {
-                        o[j].stalls += 1;
+                    o[q] = Some(r);
+                    if stop(&o) {
+                        halt.store(true, Ordering::Relaxed);
                     }
                 }
                 sh.games.fetch_add(1, Ordering::Relaxed);
@@ -728,6 +766,58 @@ pub fn matchups(
         }
     });
     out.into_inner().unwrap()
+}
+
+/// Per-opponent records from `games` results (the order `games` uses).
+pub fn records(res: &[Option<f32>], n_opp: usize) -> Vec<Record> {
+    let mut v = vec![Record::default(); n_opp];
+    for (q, r) in res.iter().enumerate() {
+        if let Some(r) = *r {
+            let o = &mut v[q % n_opp.max(1)];
+            o.wins += r;
+            o.games += 1;
+            if r == 0.5 {
+                o.stalls += 1;
+            }
+        }
+    }
+    v
+}
+fn rate_of(res: &[Option<f32>]) -> f32 {
+    let (w, n) = res.iter().flatten().fold((0.0f32, 0u32), |a, r| (a.0 + r, a.1 + 1));
+    if n == 0 {
+        0.0
+    } else {
+        w / n as f32
+    }
+}
+
+/// Swaps screened with Normal games before one of them gets games at the run's level.
+pub const SCREEN_K: usize = 6;
+/// Normal games per meta deck when screening a swap.
+pub const NORMAL_PER: u32 = 12;
+
+/// The early stop for a swap's games against a bar: `base` is the current list's result in each
+/// game (complete), `bar` the rate the swap must reach over all of them. Once at least a quarter of
+/// the games are in, the rest are guessed from the current list's results in them plus the swap's
+/// average gain so far, with two standard errors of slack (the gain's spread is taken as at least a
+/// quarter of a game, so a run of identical games can't make it sure of itself). Stop when even
+/// that can't reach the bar.
+fn hopeless(res: &[Option<f32>], base: &[f32], bar: f32) -> bool {
+    let n = base.len();
+    let done: Vec<(f32, f32)> = res.iter().zip(base).filter_map(|(r, b)| r.map(|r| (r, *b))).collect();
+    let k = done.len();
+    if k * 4 < n || k == n {
+        return false;
+    }
+    let got: f32 = done.iter().map(|x| x.0).sum();
+    let rest: f32 = res.iter().zip(base).filter(|(r, _)| r.is_none()).map(|(_, b)| *b).sum();
+    let d: Vec<f32> = done.iter().map(|x| x.0 - x.1).collect();
+    let mean = d.iter().sum::<f32>() / k as f32;
+    let sd = (d.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / (k as f32 - 1.0).max(1.0)).sqrt().max(0.25);
+    let left = (n - k) as f32;
+    let best = got + rest + left * (mean + 2.0 * sd / (k as f32).sqrt());
+    best < bar * n as f32
 }
 fn total(v: &[Record]) -> Record {
     let mut t = Record::default();
@@ -751,6 +841,9 @@ pub struct Settings {
     pub seed: u64,
     /// The AI on both sides of every game, tuning and final test.
     pub level: Level,
+    /// Screen swaps with Normal games before playing one out at `level` (see the module notes);
+    /// off: every swap is played out at `level` (still stopping early when it can't reach the bar).
+    pub screen: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -761,6 +854,7 @@ impl Default for Settings {
             threads: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).saturating_sub(1).max(1),
             seed: 1,
             level: Level::Hard,
+            screen: true,
         }
     }
 }
@@ -931,11 +1025,30 @@ fn run_inner(
         });
         ins.truncate(60);
         let batch_a = mix(st.seed, 1, 0);
+        // the Normal screen's games (its own seeds; Normal is much cheaper than the run's level)
+        let batch_n = mix(st.seed, 5, 0);
+        let never = |_: &[Option<f32>]| false;
+        // the screen's Normal games aren't counted in `sh.games` (the pace on screen is the run's level's)
+        let quiet_sh = Shared::default();
         set(sh, |p| {
             p.phase = "Testing the starting list".into();
         });
-        let mut cur_rate =
-            total(&matchups(&play(&cur)?, &lists, st.tune_games, batch_a, st.threads, lv, &tune_quit, sh)).rate();
+        // the current list's result in every screening game: a swap is judged game by game against it
+        let mut cur_a: Vec<f32> =
+            games(&play(&cur)?, &lists, st.tune_games, batch_a, st.threads, lv, &tune_quit, sh, &never)
+                .into_iter()
+                .map(|r| r.unwrap_or(0.5))
+                .collect();
+        let mut cur_rate = cur_a.iter().sum::<f32>() / cur_a.len().max(1) as f32;
+        let screen = st.screen && lv != Level::Normal && lv != Level::Easy;
+        let mut cur_n: Vec<f32> = if screen {
+            games(&play(&cur)?, &lists, NORMAL_PER, batch_n, st.threads, Level::Normal, &tune_quit, &quiet_sh, &never)
+                .into_iter()
+                .map(|r| r.unwrap_or(0.5))
+                .collect()
+        } else {
+            vec![]
+        };
         set(sh, |p| {
             p.start_rate = Some(cur_rate);
             p.best_rate = Some(cur_rate);
@@ -948,88 +1061,148 @@ fn run_inner(
             (rng % n.max(1) as u64) as usize
         };
         let mut seen: Vec<(usize, usize)> = vec![];
-        while t0.elapsed().as_secs_f32() < st.tune_secs as f32
+        // the next swap to try from `cur`: None when every pairing has been tried (twice over)
+        let mut next_swap = |cur: &Deck, rnd: &mut dyn FnMut(usize) -> usize| -> Option<(Deck, String)> {
+            for _ in 0..200 {
+                let m = main_map(cur);
+                // out: a non-locked copy, least-played cards more often
+                let outs: Vec<usize> = m
+                    .iter()
+                    .filter(|(c, n)| **n > core_m.get(c).copied().unwrap_or(0).max(if **c == ch { 1 } else { 0 }))
+                    .map(|x| *x.0)
+                    .collect();
+                if outs.is_empty() {
+                    return None;
+                }
+                let mut outs_s = outs.clone();
+                outs_s.sort_by(|a, b| {
+                    pr.get(a).copied().unwrap_or(0.0).partial_cmp(&pr.get(b).copied().unwrap_or(0.0)).unwrap()
+                });
+                let out = outs_s[rnd(outs_s.len()).min(rnd(outs_s.len()))];
+                let sigs = sig_count(&m) - if cd(out).is_signature() { 1 } else { 0 };
+                let ok_in: Vec<usize> = ins
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        c != out
+                            && !core_m.contains_key(&c)
+                            && m.get(&c).copied().unwrap_or(0) < cap(c, 0, owned)
+                            && !(cd(c).is_signature() && sigs >= 3)
+                            && !seen.contains(&(out, c))
+                    })
+                    .collect();
+                if ok_in.is_empty() {
+                    // every pairing tried: start over once, and stop if there's still nothing to try
+                    if seen.is_empty() {
+                        return None;
+                    }
+                    seen.clear();
+                    continue;
+                }
+                let inn = ok_in[rnd(ok_in.len()).min(rnd(ok_in.len()))];
+                seen.push((out, inn));
+                // move one copy, or as many as both sides allow (a playset swap) a third of the time
+                let room = cap(inn, 0, owned).saturating_sub(m.get(&inn).copied().unwrap_or(0));
+                let spare = m[&out] - core_m.get(&out).copied().unwrap_or(0).max(if out == ch { 1 } else { 0 });
+                let k = if rnd(3) == 0 { room.min(spare).max(1) } else { 1 };
+                let mut m2 = m.clone();
+                for _ in 0..k {
+                    dec(&mut m2, out);
+                    *m2.entry(inn).or_default() += 1;
+                }
+                let cand = with_main(cur, &m2);
+                if cand.validate().iter().any(|i| i.error) || cand.playable().is_err() {
+                    continue;
+                }
+                return Some((cand, format!("−{k} {}, +{k} {}", cd(out).full, cd(inn).full)));
+            }
+            None
+        };
+        'tune: while t0.elapsed().as_secs_f32() < st.tune_secs as f32
             && !sh.stop.load(Ordering::Relaxed)
             && !sh.cancel.load(Ordering::Relaxed)
         {
-            let m = main_map(&cur);
-            // out: a non-locked copy, least-played cards more often
-            let outs: Vec<usize> = m
-                .iter()
-                .filter(|(c, n)| **n > core_m.get(c).copied().unwrap_or(0).max(if **c == ch { 1 } else { 0 }))
-                .map(|x| *x.0)
-                .collect();
-            if outs.is_empty() {
-                break;
-            }
-            let mut outs_s = outs.clone();
-            outs_s.sort_by(|a, b| {
-                pr.get(a).copied().unwrap_or(0.0).partial_cmp(&pr.get(b).copied().unwrap_or(0.0)).unwrap()
-            });
-            let out = outs_s[rnd(outs_s.len()).min(rnd(outs_s.len()))];
-            let sigs = sig_count(&m) - if cd(out).is_signature() { 1 } else { 0 };
-            let ok_in: Vec<usize> = ins
-                .iter()
-                .copied()
-                .filter(|&c| {
-                    c != out
-                        && !core_m.contains_key(&c)
-                        && m.get(&c).copied().unwrap_or(0) < cap(c, 0, owned)
-                        && !(cd(c).is_signature() && sigs >= 3)
-                        && !seen.contains(&(out, c))
-                })
-                .collect();
-            if ok_in.is_empty() {
-                // every pairing tried: start over once, and stop if there's still nothing to try
-                if seen.is_empty() {
+            // a round: screen a few swaps with Normal games, play the best of them out at the run's level
+            let mut pick: Option<(Deck, String, Vec<f32>)> = None;
+            let mut best_gain = f32::MIN;
+            for _ in 0..if screen { SCREEN_K } else { 1 } {
+                let Some((cand, label)) = next_swap(&cur, &mut rnd) else {
+                    if pick.is_some() {
+                        break;
+                    }
+                    break 'tune;
+                };
+                tried += 1;
+                set(sh, |p| {
+                    p.phase = if screen { format!("Screening {label}") } else { format!("Trying {label}") };
+                    p.tried = tried;
+                    p.frac = tune_share * (t0.elapsed().as_secs_f32() / st.tune_secs as f32).min(1.0);
+                });
+                if !screen {
+                    pick = Some((cand, label, vec![]));
                     break;
                 }
-                seen.clear();
-                continue;
+                let r = games(
+                    &play(&cand)?,
+                    &lists,
+                    NORMAL_PER,
+                    batch_n,
+                    st.threads,
+                    Level::Normal,
+                    &tune_quit,
+                    &quiet_sh,
+                    &never,
+                );
+                if tune_quit() {
+                    break 'tune;
+                }
+                let rn: Vec<f32> = r.into_iter().map(|x| x.unwrap_or(0.5)).collect();
+                let gain = rn.iter().zip(&cur_n).map(|(a, b)| a - b).sum::<f32>() / rn.len().max(1) as f32;
+                // only a swap Normal doesn't call worse gets played out
+                if gain >= 0.0 && gain > best_gain {
+                    best_gain = gain;
+                    pick = Some((cand, label, rn));
+                }
             }
-            let inn = ok_in[rnd(ok_in.len()).min(rnd(ok_in.len()))];
-            seen.push((out, inn));
-            // move one copy, or as many as both sides allow (a playset swap) a third of the time
-            let room = cap(inn, 0, owned).saturating_sub(m.get(&inn).copied().unwrap_or(0));
-            let spare = m[&out] - core_m.get(&out).copied().unwrap_or(0).max(if out == ch { 1 } else { 0 });
-            let k = if rnd(3) == 0 { room.min(spare).max(1) } else { 1 };
-            let mut m2 = m.clone();
-            for _ in 0..k {
-                dec(&mut m2, out);
-                *m2.entry(inn).or_default() += 1;
-            }
-            let cand = with_main(&cur, &m2);
-            if cand.validate().iter().any(|i| i.error) {
-                continue;
-            }
-            tried += 1;
-            let label = format!("−{k} {}, +{k} {}", cd(out).full, cd(inn).full);
-            set(sh, |p| {
-                p.phase = format!("Trying {label}");
-                p.tried = tried;
-                p.frac = tune_share * (t0.elapsed().as_secs_f32() / st.tune_secs as f32).min(1.0);
-            });
-            let Ok(cl) = play(&cand) else { continue };
-            let r_c = total(&matchups(&cl, &lists, st.tune_games, batch_a, st.threads, lv, &tune_quit, sh)).rate();
+            let Some((cand, label, cand_n)) = pick else { continue };
+            set(sh, |p| p.phase = format!("Trying {label}"));
+            let cl = play(&cand)?;
+            // the shared games, stopping once the swap clearly can't beat the current list by 2 points
+            let bar = cur_rate + 0.02;
+            let stop_a = |r: &[Option<f32>]| hopeless(r, &cur_a, bar);
+            let res_a = games(&cl, &lists, st.tune_games, batch_a, st.threads, lv, &tune_quit, sh, &stop_a);
             // cut short: a rate on part of the games isn't comparable
             if tune_quit() {
                 break;
             }
-            if r_c < cur_rate + 0.02 {
+            if res_a.iter().any(|r| r.is_none()) || rate_of(&res_a) < bar {
                 continue;
             }
+            let r_c = rate_of(&res_a);
             // looks better on the shared games: confirm both on fresh ones
             let batch_b = mix(st.seed, 3, tried as u64);
-            let r_new = total(&matchups(&cl, &lists, st.tune_games, batch_b, st.threads, lv, &tune_quit, sh)).rate();
-            let r_old =
-                total(&matchups(&play(&cur)?, &lists, st.tune_games, batch_b, st.threads, lv, &tune_quit, sh)).rate();
+            let old_b: Vec<f32> =
+                games(&play(&cur)?, &lists, st.tune_games, batch_b, st.threads, lv, &tune_quit, sh, &never)
+                    .into_iter()
+                    .map(|r| r.unwrap_or(0.5))
+                    .collect();
+            if tune_quit() {
+                break;
+            }
+            let r_old = old_b.iter().sum::<f32>() / old_b.len().max(1) as f32;
+            let stop_b = |r: &[Option<f32>]| hopeless(r, &old_b, r_old);
+            let res_b = games(&cl, &lists, st.tune_games, batch_b, st.threads, lv, &tune_quit, sh, &stop_b);
             // stopped part-way through the check: don't keep a swap on half the games
             if tune_quit() {
                 break;
             }
-            if r_new >= r_old {
+            if res_b.iter().all(|r| r.is_some()) && rate_of(&res_b) >= r_old {
                 cur = cand;
                 cur_rate = r_c;
+                cur_a = res_a.into_iter().map(|r| r.unwrap_or(0.5)).collect();
+                if screen {
+                    cur_n = cand_n;
+                }
                 set(sh, |p| {
                     p.best_rate = Some(cur_rate);
                     p.kept.push(label);
@@ -1243,7 +1416,15 @@ mod tests {
             jinx,
             vec![],
             vec![],
-            Settings { tune_secs: 3, tune_games: 1, final_games: 1, threads: 2, seed: 9, level: Level::Normal },
+            Settings {
+                tune_secs: 3,
+                tune_games: 1,
+                final_games: 1,
+                threads: 2,
+                seed: 9,
+                level: Level::Normal,
+                screen: true,
+            },
             Some(own.clone()),
             &sh,
         );
@@ -1255,6 +1436,49 @@ mod tests {
         }
     }
     #[test]
+    fn games_match_matchups_and_stop_when_told() {
+        let me = crate::meta::entries()[0].deck().playable().unwrap();
+        let opps: Vec<DeckList> = opponents().into_iter().take(3).map(|o| o.2).collect();
+        let sh = Shared::default();
+        let never = || false;
+        let all = games(&me, &opps, 2, 11, 2, Level::Normal, &never, &sh, &|_| false);
+        assert!(all.iter().all(|r| r.is_some()) && all.len() == 6);
+        // the same games, whatever the grouping
+        assert_eq!(records(&all, 3), matchups(&me, &opps, 2, 11, 2, Level::Normal, &never, &sh));
+        // the same game, played again on its own
+        let again = games(&me, &opps, 2, 11, 1, Level::Normal, &never, &sh, &|_| false);
+        assert_eq!(all, again);
+        // told to stop after the first result: nothing new starts (one game per thread was under way)
+        let cut = games(&me, &opps, 2, 11, 1, Level::Normal, &never, &sh, &|r| r.iter().flatten().count() >= 1);
+        assert_eq!(cut.iter().flatten().count(), 1, "{cut:?}");
+        assert_eq!(cut[0], all[0]);
+    }
+    #[test]
+    fn hopeless_waits_for_a_quarter_then_stops_only_losers() {
+        // the current list wins half of 40 games; the bar is 52%
+        let base: Vec<f32> = (0..40).map(|i: usize| if i.is_multiple_of(2) { 1.0 } else { 0.0 }).collect();
+        let bar = 0.52;
+        let first = |k: usize, f: &dyn Fn(usize) -> f32| -> Vec<Option<f32>> {
+            (0..40).map(|i| if i < k { Some(f(i)) } else { None }).collect()
+        };
+        // a swap that loses every game the current list won: not before a quarter, then stopped
+        let worse = |_: usize| 0.0;
+        assert!(!hopeless(&first(9, &worse), &base, bar), "too early to tell");
+        assert!(hopeless(&first(12, &worse), &base, bar));
+        // the same as the current list, game for game: kept going while the rest could still lift
+        // it over the bar, stopped once they can't (one game left can't add 2 points)
+        let same = |i: usize| base[i];
+        for k in [10, 20, 30] {
+            assert!(!hopeless(&first(k, &same), &base, bar), "even after {k}");
+        }
+        assert!(hopeless(&first(39, &same), &base, bar));
+        // better: never stopped
+        let better = |_: usize| 1.0;
+        assert!(!hopeless(&first(20, &better), &base, bar));
+        // all the games in: the caller decides on the full rate
+        assert!(!hopeless(&first(40, &worse), &base, bar));
+    }
+    #[test]
     fn cancel_and_stop() {
         let l = catalog().by_name("Jinx, Loose Cannon").unwrap();
         let sh = Shared::default();
@@ -1263,7 +1487,15 @@ mod tests {
             l,
             vec![],
             vec![],
-            Settings { tune_secs: 30, tune_games: 1, final_games: 2, threads: 2, seed: 3, level: Level::Normal },
+            Settings {
+                tune_secs: 30,
+                tune_games: 1,
+                final_games: 2,
+                threads: 2,
+                seed: 3,
+                level: Level::Normal,
+                screen: true,
+            },
             &sh,
         );
         assert!(matches!(sh.result.lock().unwrap().clone(), Some(Err(e)) if e == "Cancelled"));
@@ -1273,7 +1505,15 @@ mod tests {
             l,
             vec![],
             vec![],
-            Settings { tune_secs: 30, tune_games: 1, final_games: 2, threads: 2, seed: 3, level: Level::Normal },
+            Settings {
+                tune_secs: 30,
+                tune_games: 1,
+                final_games: 2,
+                threads: 2,
+                seed: 3,
+                level: Level::Normal,
+                screen: true,
+            },
             &sh,
         );
         let r = sh.result.lock().unwrap().clone().unwrap().unwrap();
@@ -1322,7 +1562,15 @@ mod tests {
             l,
             vec![],
             vec![],
-            Settings { tune_secs: 2, tune_games: 4, final_games: 0, threads: 2, seed: 3, level: Level::Hard },
+            Settings {
+                tune_secs: 2,
+                tune_games: 4,
+                final_games: 0,
+                threads: 2,
+                seed: 3,
+                level: Level::Hard,
+                screen: true,
+            },
             &sh,
         );
         let rep = sh.result.lock().unwrap().clone().unwrap().unwrap();
@@ -1392,7 +1640,15 @@ mod tests {
             vec![],
             vec![],
             Some(("My Ekko".into(), mine.clone())),
-            Settings { tune_secs: 0, tune_games: 1, final_games: 0, threads: 1, seed: 2, level: Level::Normal },
+            Settings {
+                tune_secs: 0,
+                tune_games: 1,
+                final_games: 0,
+                threads: 1,
+                seed: 2,
+                level: Level::Normal,
+                screen: true,
+            },
             None,
             &sh,
         );
@@ -1423,7 +1679,15 @@ mod tests {
             l,
             vec![],
             vec![],
-            Settings { tune_secs: 2, tune_games: 1, final_games: 2, threads: 2, seed: 3, level: Level::Normal },
+            Settings {
+                tune_secs: 2,
+                tune_games: 1,
+                final_games: 2,
+                threads: 2,
+                seed: 3,
+                level: Level::Normal,
+                screen: true,
+            },
             &sh,
         );
         let r = sh.result.lock().unwrap().clone().unwrap().unwrap();

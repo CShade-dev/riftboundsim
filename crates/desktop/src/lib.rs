@@ -20,6 +20,12 @@ mod webdecks;
 
 use std::sync::Arc;
 
+// The AI's look-ahead copies game states constantly; mimalloc makes that about twice as fast as the
+// system allocator (docs/QA.md, pass 15). Not on iOS, which keeps the system's.
+#[cfg(not(target_os = "ios"))]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn fonts() -> egui::FontDefinitions {
     use egui::{FontData, FontFamily};
     let mut f = egui::FontDefinitions::default();

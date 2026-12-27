@@ -2,6 +2,11 @@
 //! cores, and check each against the rules and the request. Part 2 (`--runs`): a short tuning run
 //! for every legend, watching for panics, stalls and bad reports.
 //! `cargo run --release --example theoryqa [-- --cores N] [-- --runs]`
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::catalog::{catalog, CardData};
 use rb_engine::decks::Deck;
 use rb_engine::theory::{self, Settings, Shared};
@@ -229,6 +234,7 @@ fn main() {
                         threads: 2,
                         seed: l as u64,
                         level: rb_engine::ai::Level::Normal,
+                        screen: true,
                     },
                     &sh,
                 )

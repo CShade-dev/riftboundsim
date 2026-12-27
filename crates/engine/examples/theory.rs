@@ -1,7 +1,13 @@
 //! Theorycraft from the command line: `cargo run --release --example theory -- "Jinx, Loose Cannon" [Card:copies ...] [--tune secs] [--final games]`
 //! More: `--list deck.txt` starts from exactly that list (not locked: tuning can change any of it but
 //! the core and the Chosen Champion); `--threads n`; `--tune-games n` (per meta deck per comparison); `--out file` writes the result;
-//! `--level easy|normal|hard` (default hard, as in the app); `--owned export.txt` only uses cards in that collection.
+//! `--level easy|normal|hard` (default hard, as in the app); `--owned export.txt` only uses cards in that collection;
+//! `--no-screen` plays every swap out at the run's level (no Normal screen first).
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::catalog::catalog;
 use rb_engine::theory::{self, Settings, Shared};
 use std::sync::Arc;
@@ -34,6 +40,7 @@ fn main() {
                 st.threads = args[i + 1].parse().unwrap();
                 i += 1;
             }
+            "--no-screen" => st.screen = false,
             "--tune-games" => {
                 st.tune_games = args[i + 1].parse().unwrap();
                 i += 1;
