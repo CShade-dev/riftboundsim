@@ -14,6 +14,7 @@ pub mod game;
 pub mod goldfish;
 pub mod matchplay;
 pub mod meta;
+pub mod momentum;
 pub mod puzzle;
 pub mod qa;
 pub mod replay;
@@ -22,6 +23,7 @@ pub mod scripts;
 pub mod sealed;
 pub mod theory;
 pub mod top;
+pub mod upgrade;
 
 pub use cards::*;
 pub use game::*;

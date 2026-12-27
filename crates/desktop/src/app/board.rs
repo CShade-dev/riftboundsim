@@ -1710,7 +1710,7 @@ impl App {
         let band = if ph {
             Rect::from_min_max(pos2(full.left(), c.y - 130.0), pos2(full.right(), c.y + 230.0))
         } else {
-            Rect::from_min_max(pos2(full.left(), c.y - 170.0), pos2(full.right(), c.y + 130.0))
+            Rect::from_min_max(pos2(full.left(), c.y - 170.0), pos2(full.right(), c.y + 184.0))
         };
         p.rect_filled(band, 0.0, alpha(BG0, 0.94));
         for y in [band.top(), band.bottom()] {
@@ -1753,6 +1753,15 @@ impl App {
                 Rect::from_center_size(c + vec2(130.0, 80.0), vec2(230.0, 56.0)),
             )
         };
+        // how it was won: the win-chance graph and the turns that swung it
+        if self.can_recap(g) && self.goldfish.is_none() && !self.table_game() {
+            let rr = if ph {
+                Rect::from_center_size(c + vec2(0.0, 196.0), vec2(bw, 44.0))
+            } else {
+                Rect::from_center_size(c + vec2(0.0, 144.0), vec2(230.0, 44.0))
+            };
+            self.modal_btn(p, rr, "Game Recap", Btn::Recap, slate(), true, fr);
+        }
         if self.table_game() {
             let w = g.winner.unwrap_or(0);
             let won = g.same_team(w, you);
@@ -2099,7 +2108,7 @@ impl App {
         if dy == 0.0 {
             return;
         }
-        if matches!(self.overlay, Some(Btn::Pile(..)) | Some(Btn::Help)) {
+        if matches!(self.overlay, Some(Btn::Pile(..)) | Some(Btn::Help) | Some(Btn::Recap)) {
             self.log_scroll = (self.log_scroll - dy).clamp(0.0, self.scroll_max.get());
         } else {
             self.log_scroll = (self.log_scroll + dy).max(0.0);
@@ -2111,6 +2120,9 @@ impl App {
         }
         if o == Btn::PzHand {
             return self.draw_their_hand(p, full, g, fr);
+        }
+        if o == Btn::Recap {
+            return self.draw_recap(p, full, fr);
         }
         if self.form.phone() {
             return self.draw_overlay_phone(p, full, g, o, fr);

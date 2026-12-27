@@ -773,3 +773,37 @@ done inside that time is what grew.
 - A many-core PC: the thread change should help more there than on this 2-core machine.
 - Whether the Normal screen picks better swaps over long runs: it's only measured here as agreeing
   with Hard (0.33) on 12 swaps.
+
+# Pass 16: momentum, the recap and the upgrade advisor (Dec 27, 2026)
+
+Asked for: an upgrade advisor, and a momentum tracker for replays and post-game recaps. Picked: upgrades for a
+chosen deck and for the whole collection, limited by number of cards; win chances with both hands known.
+
+## Are the win chances honest?
+
+`momcheck 120 4 24 2`: 120 Hard games between meta decks, 480 positions, each number compared with how the game
+ended (Brier score: 0.25 is a coin flip, 0 is perfect).
+
+| Estimate | Brier | A try |
+|---|---|---|
+| Reading the board only | 0.198 | |
+| 24 tries, Normal without look-aheads, mixed with the reading | 0.143 | 1.3 ms |
+| 24 tries, full Normal, mixed with the reading (shipped, with 60 tries; 30 on iPhone) | 0.122 | 14 ms |
+
+Calibration with full Normal: positions called about 11% won 1%, 30% won 18%, 50% won 59%, 70% won 76%, 89% won
+92%. That was with the reading counted as 12 tries; it ships at 6, which scored best.
+
+## Found and fixed while building it
+
+- The first collection search, on a real export, recommended whatever got lucky ("+13%" from 40 games). Gains
+  are now pulled toward zero by their error, and games go to the cards still in the running.
+- A swing on a turn change was labelled with only the point scored, which looked wrong when the odds fell: it
+  now says the next draw is part of it.
+- A turn change showed 68% → 10%. Split up: 28 of those points were the AI, in the tries, making a bad play before
+  a turn that had really just ended; 30 were a poor draw. Tries now end the turn where the player did.
+- The end screen's recap first matched its game by seed, which moves as the game plays; it matches by moves now.
+
+## Not tested here
+
+- Real card prices and art (both sites are blocked here), a real iPhone, and long searches (over 5 minutes).
+- Whether the advisor's cards help in your hands rather than the AI's.

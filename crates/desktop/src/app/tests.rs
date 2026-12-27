@@ -2099,6 +2099,85 @@ fn light_effects_skip_the_entrances() {
     crate::vfx::set_quality(crate::vfx::Quality::Full);
 }
 
+// ------------------------------------------------------------------ momentum, the recap, the upgrade advisor
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let t = std::time::Instant::now();
+    while !done() {
+        assert!(t.elapsed().as_secs() < 120, "{what} never finished");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+#[test]
+fn a_finished_game_has_a_recap_that_opens_its_replay() {
+    let mut app = App::blank();
+    app.meta.on = false;
+    app.start(0.0);
+    let mut g = app.g.take().unwrap();
+    let pol = ai::Policy::new(ai::Level::Normal);
+    while g.winner.is_none() && ai::ai_step_with(&mut g, [&pol, &pol]) {}
+    assert!(!app.can_recap(&g), "not before it's saved");
+    app.g = Some(g);
+    app.poll_live(1.0);
+    let ctx = egui::Context::default();
+    let size = vec2(1480.0, 920.0);
+    for k in 0..3 {
+        ui_frame(&mut app, &ctx, size, 1.0 + k as f64 * 0.1, vec![]);
+    }
+    assert!(app.last_hits.iter().any(|h| h.1 == Hit::Btn(Btn::Recap)), "the end screen offers it");
+    app.open_recap();
+    assert_eq!(app.overlay, Some(Btn::Recap));
+    let r = app.last_rep.clone().unwrap();
+    wait_for("the graph", || app.recap_ready(&r));
+    ui_frame(&mut app, &ctx, size, 2.0, vec![]);
+    // watch the replay: every way out leads back to the end screen, with the match still there
+    app.go_to_moment(None, 3.0);
+    assert!(app.screen == Screen::Replay && app.replay_from_game && app.overlay.is_none());
+    ui_frame(&mut app, &ctx, size, 3.0, vec![]);
+    app.on_replay_btn(Btn::RBack, 4.0);
+    assert!(app.screen == Screen::Game && app.overlay == Some(Btn::Recap) && app.g.is_some());
+    ui_frame(&mut app, &ctx, size, 4.0, vec![]);
+    // opened from the list instead, Back goes to the list
+    app.view_replay(r, 5.0);
+    assert!(app.screen == Screen::Replay && !app.replay_from_game);
+    app.on_replay_btn(Btn::RBack, 6.0);
+    assert!(app.screen == Screen::Replays);
+}
+#[test]
+fn the_advisor_needs_a_collection_then_finds_and_saves() {
+    let _l = DECKS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let file = std::env::temp_dir().join(format!("rb-up-{}.json", std::process::id()));
+    std::env::set_var("RB_DECKS_FILE", &file);
+    let ctx = egui::Context::default();
+    let mut app = App::blank();
+    app.coll = None;
+    app.open_upgrade(0, 0.0);
+    assert!(app.screen != Screen::Upgrade && app.coll_box.is_some(), "asks for the collection first");
+    app.coll_box = None;
+    app.scene_upgrade("upgrade");
+    assert!(app.screen == Screen::Upgrade);
+    for b in [Btn::UpLimit(2), Btn::UpTime(0), Btn::UpMode(1), Btn::UpRun] {
+        app.on_upgrade_btn(b, &ctx, 1.0);
+    }
+    assert!(app.upgrade.as_ref().unwrap().running());
+    // settings hold still while it runs; leaving the page doesn't stop it
+    app.on_upgrade_btn(Btn::UpRun, &ctx, 1.0);
+    app.on_upgrade_btn(Btn::UpBack, &ctx, 1.0);
+    assert!(app.screen == Screen::Decks);
+    wait_for("the search", || {
+        app.poll_upgrade(2.0);
+        !app.upgrade.as_ref().unwrap().running()
+    });
+    // a deck's report saves once
+    app.scene_upgrade("upgrade_done");
+    let n = app.library.len();
+    app.on_upgrade_btn(Btn::UpSave, &ctx, 3.0);
+    app.on_upgrade_btn(Btn::UpSave, &ctx, 3.0);
+    assert_eq!(app.library.len(), n + 1);
+    assert!(app.library[n].name.ends_with("upgraded"));
+    std::env::remove_var("RB_DECKS_FILE");
+    let _ = std::fs::remove_file(&file);
+}
+
 // ------------------------------------------------------------------ random-input crash hunt
 /// One real frame of the app (its own `ui()`), headless, with these input events.
 fn ui_frame(app: &mut App, ctx: &egui::Context, size: egui::Vec2, t: f64, events: Vec<egui::Event>) {
@@ -2607,6 +2686,8 @@ fn layout_audit() {
         ("theory_start", |a| a.scene_theory("theory_start")),
         ("replays", |a| a.open_replays()),
         ("stats", |a| a.open_stats()),
+        ("upgrade", |a| a.scene_upgrade("upgrade")),
+        ("upgrade_done", |a| a.scene_upgrade("upgrade_done")),
         ("friend", |a| a.open_mp()),
         ("table", |a| a.scene_table("table")),
         ("table_duo", |a| a.scene_table("table_duo")),
@@ -2809,6 +2890,7 @@ fn phone_pages_never_block_the_tab_bar() {
         ("theory", |a| a.scene_theory("theory_legends")),
         ("replays", |a| a.open_replays()),
         ("stats", |a| a.open_stats()),
+        ("upgrade", |a| a.scene_upgrade("upgrade_all")),
         ("friend", |a| a.open_mp()),
     ];
     for (size, m) in [(vec2(393.0, 852.0), [0.0, 0.0, 59.0, 34.0]), (vec2(852.0, 393.0), [59.0, 59.0, 0.0, 21.0])] {

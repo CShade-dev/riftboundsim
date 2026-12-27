@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-fn cd(i: usize) -> &'static CardData {
+pub(crate) fn cd(i: usize) -> &'static CardData {
     catalog().get(i)
 }
 
@@ -151,7 +151,7 @@ pub fn prior(legend: usize, src: &[Source]) -> HashMap<usize, f32> {
 
 /// A rough stand-alone value for cards no list plays: cheap, efficient units and cheap
 /// interaction first.
-fn generic(i: usize) -> f32 {
+pub(crate) fn generic(i: usize) -> f32 {
     let c = cd(i);
     let e = c.energy.unwrap_or(0) as f32;
     if c.is_unit() {
@@ -173,7 +173,7 @@ pub struct Built {
 fn count_of(m: &HashMap<usize, u32>) -> u32 {
     m.values().sum()
 }
-fn sig_count(m: &HashMap<usize, u32>) -> u32 {
+pub(crate) fn sig_count(m: &HashMap<usize, u32>) -> u32 {
     m.iter().filter(|(i, _)| cd(**i).is_signature()).map(|x| *x.1).sum()
 }
 
@@ -460,7 +460,7 @@ pub fn build_from(
 
 /// Copies the builder and tuner may go up to: the copy limit, but past 3 only for a card the list
 /// already runs more of ("any number of cards named" Spiderling); never more than you own.
-fn cap(c: usize, have: u32, owned: Option<&Owned>) -> u32 {
+pub(crate) fn cap(c: usize, have: u32, owned: Option<&Owned>) -> u32 {
     let n = cd(c).copy_limit().min(3.max(have));
     owned.map_or(n, |o| n.min(o.get(&c).copied().unwrap_or(0)))
 }
@@ -656,7 +656,7 @@ pub fn opponents() -> Vec<(String, usize, DeckList)> {
         .collect()
 }
 
-fn mix(a: u64, b: u64, c: u64) -> u64 {
+pub(crate) fn mix(a: u64, b: u64, c: u64) -> u64 {
     let mut x = a ^ b.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
     x ^= x >> 31;
     x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -917,10 +917,10 @@ fn set(sh: &Shared, f: impl FnOnce(&mut Progress)) {
     f(&mut sh.progress.lock().unwrap());
 }
 
-fn main_map(d: &Deck) -> HashMap<usize, u32> {
+pub(crate) fn main_map(d: &Deck) -> HashMap<usize, u32> {
     d.main_with_champion().into_iter().collect()
 }
-fn with_main(d: &Deck, m: &HashMap<usize, u32>) -> Deck {
+pub(crate) fn with_main(d: &Deck, m: &HashMap<usize, u32>) -> Deck {
     let mut e = d.clone();
     let ch = d.champion.unwrap();
     let mut main: Vec<(usize, u32)> =

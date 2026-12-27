@@ -443,6 +443,7 @@ impl App {
             Btn::Coll | Btn::CollSave | Btn::CollCancel | Btn::CollClear | Btn::CollCopy => {
                 self.on_coll_btn(b, ctx, now)
             }
+            Btn::UpOpen => self.on_upgrade_btn(b, ctx, now),
             Btn::Goldfish(f) => self.start_goldfish(self.deck_sel, f == 0, now),
             Btn::SpeedTest => self.start_speed(self.deck_sel, now),
             Btn::SpeedStop => {

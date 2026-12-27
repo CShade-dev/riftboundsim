@@ -85,7 +85,9 @@ impl App {
             Screen::Menu => Some(Tab::Play),
             Screen::Table if self.table.as_ref().is_none_or(|t| t.net.is_none()) => Some(Tab::Play),
             Screen::Decks if self.deck_for.is_some() => Some(Tab::Play),
-            Screen::Decks | Screen::Builder | Screen::MetaUpdate | Screen::TopUpdate => Some(Tab::Decks),
+            Screen::Decks | Screen::Builder | Screen::MetaUpdate | Screen::TopUpdate | Screen::Upgrade => {
+                Some(Tab::Decks)
+            }
             Screen::League => Some(Tab::League),
             Screen::Theory => Some(Tab::Theory),
             Screen::Replays => Some(Tab::Replays),

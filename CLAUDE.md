@@ -40,6 +40,10 @@ python3 -I tools/build_cards.py cards.json            # rebuild the card snapsho
 cargo run --release --example theory -- "Jinx, Loose Cannon" "Falling Star:3" --tune 300 --final 20   # theorycraft run without the UI (Hard; --level normal for a quick one; --list deck.txt starts from that list; --tune-games n)
 cargo run --release --example aibench -- 6 60 > after.txt   # AI speed + a fingerprint of every game: an engine change meant only to be faster must leave `grep -v '^#'` of it unchanged
 cargo run --release --example screencheck -- "Jinx, Loose Cannon" 12 12 4 2   # do cheap Normal games agree with Hard on random swaps (the tuner's screen)?
+cargo run --release --example momcheck -- 120 4 24 2   # are the momentum graph's win chances honest? fits the quick reading, scores it and the tries against how Hard games ended
+cargo run --release --example upgrade -- export.txt --deck "Kai'Sa" --budget 5 --secs 240 --final 5   # the upgrade advisor without the UI (--collection instead of --deck: the whole collection)
+RB_SCENE=replay_recap RB_AT=60 cargo run --release     # a replay with its recap open (needs a replay; RB_REPLAYS_DIR)
+RB_SCENE=upgrade|upgrade_done|upgrade_all cargo run --release   # the upgrade advisor: before a search, a deck's result, a collection's (made-up numbers)
 cargo run --release --example theory -- "Teemo, Swift Scout" --list decks/x.txt --tune 300 --tune-games 6 --final 50 --threads 2 --out decks/y.txt   # start from your list (unlocked)
 cargo run --release --example compare -- --games 100 --seed 9 a.txt b.txt   # lists vs the 20 meta decks on the same fresh games
 cargo run --release --example pilot -- deck.txt 30 176 48      # one deck vs the meta under two AI flag sets (AI changes)
@@ -250,6 +254,17 @@ Every card has a script (`scripts/meta1`–`meta6`, one or more modules per set,
 - `poll_live()` saves when the game ends or the screen leaves it; `on_exit` saves a game in progress. `replays::save` keeps the newest 50 plus starred. Tests write to a temp folder, never the real one. The same goes for decks, the meta cycle and caches: `library::data_dir()` is a temp folder under `cfg!(test)`. Tests that set `RB_DECKS_FILE` take the `DECKS_FILE` lock, because env vars are shared across threads.
 - The viewer reuses `draw_game` with `screen == Replay`: no modals (a banner says whose choice it is), the sidebar is `draw_replay_side`, and nothing is playable. `Viewer.stops` skips passes that changed nothing.
 - Log thumbnails: `card_in()` finds the first whole card name in a line, from the cards in this game (`set_names`). It's UI only; log entries don't carry ids.
+
+## Momentum and the recap (`rb_engine::momentum`, `app/momentum_ui.rs`)
+- `momentum::run(states, tries, threads, sh)` gives player 0's win chance at each settled position (no choice waiting, empty chain, no showdown). **Both hands are the real ones (user's choice)**; both decks and rune decks are reshuffled per try, so luck shows when a card is drawn. A point mixes `quick` (a logistic reading of the board, `FIT`, worth `PRIOR` tries) with full Normal-vs-Normal tries. Don't swap in a cheaper policy without `momcheck`: without look-aheads a try is ten times quicker but clearly worse (Brier 0.143 vs 0.122).
+- Where the player ended their turn, the tries end it too (`play_on`'s `ended`): otherwise the AI first makes a play nobody made and the turn change shows a swing that wasn't one.
+- `Game` isn't `Sync`: each worker gets its own `search_copy()`s. `swings` are per turn, at least `MIN_SWING`, and leave out a concession. A turn change includes the next draw, and the label says so.
+- App: `moms` keeps the last 8 graphs; one is worked out at a time, an unfinished one is dropped when another opens or a game is under way (`tick`). 1v1 only, not goldfish (`has_momentum`). `last_rep` is the game that just ended; `can_recap` matches it by turns and input count (`Game::seed` moves as the RNG runs, so it can't identify a game). `Btn::Recap` is an overlay on Game or Replay. A replay opened from the end screen sets `replay_from_game`: every way out goes back there, so a Best of 3 or league match carries on. With a friend connected the recap shows but can't open the replay. `Frame::mom` is the graph's rect (`scrub`).
+
+## Upgrade advisor (`rb_engine::upgrade`, `app/upgrade_ui.rs`)
+- `Ask::Deck`: starts from `build_from` with only owned cards (what it can't do without is bought first, `gain: None`), then buys one card a round: all candidates on the current list's seeds in three stages, the best three re-tested on fresh games, and that fresh gain is the one shown. Ends with before and after on the same Hard games. `Ask::Collection`: every card your 8 closest lists miss (`closest`, legends you own), tried in your version of each, ranked by summed gain per copy.
+- Collection gains go through `steady` (pulled toward zero by their error): without it the top card was the luckiest one ("+13%" from 40 games). Keep that for any new ranking on few games.
+- The limit is a number of new cards (user's choice); prices (`prices.rs`, TCGplayer) are only shown. The report's texts must keep saying when a gain could be luck.
 
 ## Playing a friend (`link.rs`, `app/mp_ui.rs`)
 - **Connection** (`link.rs`): iroh 1.6 (QUIC + TLS 1.3, n0 relays and address lookup; `Reach::Local` = no relays, for tests). A thread runs a tokio runtime; the UI talks to it through `Link` (`send` / `poll` / `close`) and gets `Ev`s.
