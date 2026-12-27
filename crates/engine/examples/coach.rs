@@ -18,6 +18,11 @@
 //!
 //! `decks.json` is optional: the deck builder's `riftdecks.json` cache (tournament decks read from
 //! riftdecks.com on your PC). Without it, the 20 bundled meta decks are used.
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::{self, AiParams, Level, Policy};
 use rb_engine::cards::def;
 use rb_engine::*;

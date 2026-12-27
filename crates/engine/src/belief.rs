@@ -276,16 +276,27 @@ pub fn guess_unseen(g: &Game, o: usize, n: usize, r: &mut Rng) -> Vec<Cid> {
             *count.entry(id).or_default() += 1;
         }
         *count.entry(champ).or_default() += 1;
+        // each pool card's weight, 0 once it has 3 copies; kept up to date as cards are added (the
+        // same weights as working them out again for every pick, without the lookups)
+        let mut w: Vec<f64> =
+            ll.pool.iter().map(|(id, w)| if count.get(id).copied().unwrap_or(0) >= 3 { 0.0 } else { *w }).collect();
         let mut tries = 0;
         while out.len() < n && tries < n * 20 {
             tries += 1;
-            let w: Vec<f64> =
-                ll.pool.iter().map(|(id, w)| if count.get(id).copied().unwrap_or(0) >= 3 { 0.0 } else { *w }).collect();
             if w.iter().all(|x| *x <= 0.0) {
                 break;
             }
-            let id = ll.pool[r.weighted(&w)].0;
-            *count.entry(id).or_default() += 1;
+            let k = r.weighted(&w);
+            let id = ll.pool[k].0;
+            let c = count.entry(id).or_default();
+            *c += 1;
+            if *c >= 3 {
+                for (j, (pid, _)) in ll.pool.iter().enumerate() {
+                    if *pid == id {
+                        w[j] = 0.0;
+                    }
+                }
+            }
             out.push(id);
         }
     }

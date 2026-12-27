@@ -1,5 +1,10 @@
 //! Speed test every meta deck (or one, by legend name) against the do-nothing opponent.
 //! `cargo run --release --example goldfish -- [games] [legend-filter] [level 0/1/2]`
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::Level;
 use rb_engine::goldfish::*;
 use rb_engine::*;

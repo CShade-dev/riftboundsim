@@ -948,6 +948,10 @@ pub struct Game {
     pub ask_src: Option<Cid>,
     /// How each turn ended (runes left up, cards played), for the AI's guesses about hands.
     pub tells: Vec<crate::belief::Tell>,
+    /// A game nobody watches (the AI's look-ahead copies, batch games): log and fx entries aren't
+    /// kept, but `log_n` and `fx_n` still count, so play and `state_hash` are exactly the same.
+    /// Copying such a game skips the log, which was most of the cost of a copy.
+    pub quiet: bool,
 }
 
 pub(crate) fn opp(i: usize) -> usize {
@@ -1133,6 +1137,7 @@ impl Game {
             trash_taken: vec![],
             ask_src: None,
             tells: vec![],
+            quiet: false,
             mode,
             team: (0..n).map(|i| mode.team_of(i)).collect(),
             out: vec![false; n],
@@ -1362,6 +1367,14 @@ impl Game {
         }
         h.finish()
     }
+    /// A copy for looking ahead: the same position without the log and fx (see `quiet`).
+    pub fn search_copy(&self) -> Game {
+        let mut c = self.clone();
+        c.log = Vec::new();
+        c.fx = Vec::new();
+        c.quiet = true;
+        c
+    }
     /// "You play" / "Opponent plays"
     pub fn sv(&self, pi: usize, verb: &str) -> String {
         if self.named_you(pi) {
@@ -1384,6 +1397,10 @@ impl Game {
         }
     }
     pub fn log(&mut self, pi: Option<usize>, text: impl Into<String>) {
+        if self.quiet {
+            self.log_n += 1;
+            return;
+        }
         self.log.push(LogEntry { n: self.log_n, text: text.into(), pi, turn: self.turn_num });
         self.log_n += 1;
         if self.log.len() > 500 {
@@ -1391,6 +1408,10 @@ impl Game {
         }
     }
     pub(crate) fn fx(&mut self, kind: FxKind) {
+        if self.quiet {
+            self.fx_n += 1;
+            return;
+        }
         self.fx.push(Fx { seq: self.fx_n, kind });
         self.fx_n += 1;
         if self.fx.len() > 300 {
@@ -2160,7 +2181,7 @@ impl Game {
                     locs.retain(|l| f(self, pi, *l));
                 }
             }
-            let warden = self.listeners().into_iter().any(|(src, sid, ctrl, _)| {
+            let warden = self.listeners().any(|(src, sid, ctrl, _)| {
                 self.foe(pi, ctrl)
                     && ctrl < self.players.len()
                     && def(sid)

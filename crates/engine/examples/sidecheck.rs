@@ -3,6 +3,11 @@
 //! games against that meta deck.
 //!
 //! `cargo run --release --example sidecheck -- deck.txt plans.txt [games] [seed] [threads]`
+
+// the app's allocator (see crates/desktop/src/lib.rs): about twice as fast for AI games
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rb_engine::ai::Level;
 use rb_engine::catalog::catalog;
 use rb_engine::decks::{self, Deck};

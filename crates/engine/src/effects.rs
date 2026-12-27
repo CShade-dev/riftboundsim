@@ -27,27 +27,24 @@ impl Game {
         v
     }
     /// Objects whose abilities are active: (uid, card, controller, battlefield index if it is a battlefield).
-    pub(crate) fn listeners(&self) -> Vec<(u32, Cid, usize, Option<usize>)> {
-        let mut v = vec![];
-        for p in &self.players {
-            v.push((p.legend.uid, p.legend.id, p.idx, None));
-            for l in &p.extra_legends {
-                v.push((l.uid, l.id, p.idx, None));
-            }
-            for g in &p.gear {
-                v.push((g.uid, g.id, g.ctrl, None));
-            }
-            for u in &p.base {
-                v.push((u.uid, u.id, u.ctrl, None));
-            }
-        }
-        for (i, b) in self.bfs.iter().enumerate() {
-            for u in &b.units {
-                v.push((u.uid, u.id, u.ctrl, None));
-            }
-            v.push((b.uid, b.id, b.ctrl.unwrap_or(usize::MAX), Some(i)));
-        }
-        v
+    /// (An iterator, not a list: the statics ask for it for every unit they look at, and building a
+    /// list each time was a good part of the AI's search. Collect it to change the game meanwhile.)
+    pub(crate) fn listeners(&self) -> impl Iterator<Item = (u32, Cid, usize, Option<usize>)> + '_ {
+        let players = self.players.iter().flat_map(|p| {
+            std::iter::once((p.legend.uid, p.legend.id, p.idx, None))
+                .chain(p.extra_legends.iter().map(move |l| (l.uid, l.id, p.idx, None)))
+                .chain(p.gear.iter().map(|g| (g.uid, g.id, g.ctrl, None)))
+                .chain(p.base.iter().map(|u| (u.uid, u.id, u.ctrl, None)))
+        });
+        let bfs = self.bfs.iter().enumerate().flat_map(|(i, b)| {
+            b.units.iter().map(|u| (u.uid, u.id, u.ctrl, None)).chain(std::iter::once((
+                b.uid,
+                b.id,
+                b.ctrl.unwrap_or(usize::MAX),
+                Some(i),
+            )))
+        });
+        players.chain(bfs)
     }
     pub(crate) fn obj_ctx(&self, uid: u32) -> Ctx {
         let (id, ctrl) = match self.obj(uid) {
@@ -85,7 +82,7 @@ impl Game {
     // ------------------------------------------------------------------ events
     /// Something happened: queue every matching triggered ability on the board.
     pub(crate) fn fire(&mut self, w: When, pi: usize, it: Option<u32>, bf: Option<usize>, x: i32) {
-        let mut ls = self.listeners();
+        let mut ls: Vec<_> = self.listeners().collect();
         for p in &self.players {
             for c in &p.trash {
                 if def(c.id).script.stats.iter().any(|s| matches!(s, Stat::InTrash)) {
