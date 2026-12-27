@@ -678,6 +678,7 @@ Every check, run on the new engine code (it only adds effects, which aren't part
 | App | A conquest's point flew from the wrong battlefield. `FxKind::Conquer` carried the player, and the app read it as a battlefield index (seat 0 conquering battlefield 1 sent the point from battlefield 0). A point from a card flew from whichever battlefield you held. | The engine says where a point came from: `Conquer { pi, bf }`, `Score { pi, bf }` (`None` for a card's point). |
 | App | Every screen repainted at full speed all the time, menus included (fans on a laptop, battery on a phone). | Continuous repaint only in a game, while something moves or while the pointer is down or moving; otherwise every 33 ms. |
 | App | A choice that came right after a champion's play (Jinx's "discard 2") opened over its entrance. | The prompt waits for the entrance (`Cine::holds_prompt`). |
+| Tests | `friends_at_an_online_table` failed about one run in eight (twice on main's CI). It knocked a friend's copy out of step while a prompt was open on it; answering re-runs the action from the snapshot taken before it, which undid the damage, so there was nothing to catch. | The test waits for a moment with no prompt open, as the 1v1 desync test does (150 runs, 0 failures; 10 of 80 failed before). |
 
 ## What changed
 
