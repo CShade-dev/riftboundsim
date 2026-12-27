@@ -281,6 +281,7 @@ impl App {
             self.toast(format!("Couldn't save the replay: {e}"), OPP, now);
         }
         crate::stats::record(&r);
+        self.last_rep = Some(r);
     }
 
     // ------------------------------------------------------------------ list
@@ -296,8 +297,13 @@ impl App {
         self.screen = Screen::Replays;
     }
     fn watch(&mut self, i: usize, now: f64) {
-        let Some(s) = self.rlist.as_ref().and_then(|l| l.items.get(i)) else { return };
-        match Viewer::open(s.r.clone()) {
+        let Some(r) = self.rlist.as_ref().and_then(|l| l.items.get(i)).map(|s| s.r.clone()) else { return };
+        self.view_replay(r, now);
+    }
+    pub(super) fn view_replay(&mut self, r: Replay, now: f64) {
+        self.start_momentum(&r);
+        self.replay_from_game = false;
+        match Viewer::open(r) {
             Err(e) => self.toast(format!("This replay can't be opened: {e}"), OPP, now),
             Ok(v) => {
                 let cat = catalog();
@@ -746,6 +752,9 @@ impl App {
             v.at = std::env::var("RB_AT").ok().and_then(|x| x.parse().ok()).unwrap_or(v.last() / 2).min(v.last());
             v.reveal = std::env::var("RB_REVEAL").is_ok();
         }
+        if s == "replay_recap" {
+            self.open_recap();
+        }
         if s == "replay_pile" {
             self.overlay = Some(Btn::Pile(foe as u8, 0));
         }
@@ -807,10 +816,11 @@ impl App {
             if self.overlay.is_some() {
                 self.overlay = None;
             } else {
-                self.open_replays();
+                self.on_replay_btn(Btn::RBack, now);
                 return;
             }
         }
+        self.scrub(ctx, fr);
         let acts = [
             (0, Btn::RStep(-1)),
             (1, Btn::RStep(1)),
@@ -846,7 +856,20 @@ impl App {
         if step {
             self.sel = Sel::None;
         }
+        // opened from a finished game's recap: every way out goes back to that game's end screen
+        if self.replay_from_game && matches!(b, Btn::RBack | Btn::Menu | Btn::ToMenu) {
+            self.replay_from_game = false;
+            self.viewer = None;
+            self.overlay = Some(Btn::Recap);
+            self.sel = Sel::None;
+            self.seat = 0;
+            self.screen = Screen::Game;
+            return;
+        }
         match b {
+            Btn::Recap => self.open_recap(),
+            Btn::RMoment(k) => self.go_to_moment(Some(k as usize), now),
+            Btn::RecapWatch => self.go_to_moment(None, now),
             Btn::Replays => self.open_replays(),
             Btn::RBack => {
                 if self.screen == Screen::Replay {
@@ -977,8 +1000,12 @@ impl App {
         let pad = 16.0;
         let w = side.width() - pad * 2.0;
         let x = side.left() + pad;
+        let mom = self.viewer_has_momentum();
         // inspector
-        let cr = Rect::from_min_size(side.min + vec2(pad, pad), vec2(w, (side.height() * 0.44).clamp(240.0, 420.0)));
+        let cr = Rect::from_min_size(
+            side.min + vec2(pad, pad),
+            vec2(w, (side.height() * if mom { 0.36 } else { 0.44 }).clamp(240.0, 420.0)),
+        );
         let used = match self.inspect_target(g) {
             Some((id, uid)) => {
                 let lv = uid.and_then(|u| live_of(g, u));
@@ -1071,6 +1098,21 @@ impl App {
                 y += h + 8.0;
             }
         }
+        // momentum: your win chance over the game (drag it to scrub), and here
+        if mom {
+            label(p, pos2(x, y + 8.0), Align2::LEFT_CENTER, "Momentum", 10.0, GOLD2);
+            let rb = Rect::from_min_size(pos2(x + w - 74.0, y - 4.0), vec2(74.0, 24.0));
+            button_look(p, rb, "Recap", ghost(), TXT, hov(Hit::Btn(Btn::Recap)), true, 0.0);
+            fr.hits.push((rb, Hit::Btn(Btn::Recap), false));
+            let gr = Rect::from_min_size(pos2(x, y + 24.0), vec2(w, 72.0));
+            fr.tip(gr, "Your win chance at each point, both hands known. Drag to scrub.");
+            if let Some(v) = self.draw_replay_momentum(p, gr, fr) {
+                let t = format!("{:.0}% to win", v * 100.0);
+                let c = if v >= 0.5 { ME } else { OPP };
+                text_rot(p, pos2(rb.left() - 10.0, y + 8.0), Align2::RIGHT_CENTER, &t, bold(13.0), c, 0.0);
+            }
+            y += 106.0;
+        }
         // controls
         let bw = (w - 8.0) / 2.0;
         let btn = |fr: &mut Frame, r: Rect, lab: &str, b: Btn, on: bool, enabled: bool| {
@@ -1160,8 +1202,14 @@ impl App {
             let clip = Rect::from_min_max(pos2(x, y + 16.0), pos2(x + w, bottom));
             self.log_rows(p, clip, &g.log, 0.0, (v.at > 0).then(|| v.before().log_n), 12.5, 30.0, fr, false);
         }
-        let bw3 = (w - 16.0) / 3.0;
-        for (j, (lab, b)) in [("Log", Btn::Log), ("Replays", Btn::RBack), ("Menu", Btn::Menu)].iter().enumerate() {
+        let outs: &[(&str, Btn)] = if self.replay_from_game {
+            &[("Log", Btn::Log), ("Back to the Game", Btn::RBack)]
+        } else {
+            &[("Log", Btn::Log), ("Replays", Btn::RBack), ("Menu", Btn::Menu)]
+        };
+        let n = outs.len() as f32;
+        let bw3 = (w - 8.0 * (n - 1.0)) / n;
+        for (j, (lab, b)) in outs.iter().enumerate() {
             let r = Rect::from_min_size(pos2(x + j as f32 * (bw3 + 8.0), side.bottom() - 52.0), vec2(bw3, 34.0));
             button_look(p, r, lab, slate(), TXT, hov(Hit::Btn(*b)), true, 0.0);
             fr.hits.push((r, Hit::Btn(*b), false));

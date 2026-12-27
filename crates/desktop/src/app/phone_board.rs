@@ -219,7 +219,7 @@ impl App {
             (30.0, 64.0, 0.0, 78.0)
         };
         // a replay upright: its controls along the bottom, under the hand
-        let rep_h = if replay && tall { 98.0 } else { 0.0 };
+        let rep_h = if replay && tall { self.replay_bar_h() } else { 0.0 };
         let uh = if tall { 64.0 } else { 54.0 };
         let uw = uh * 92.0 / 112.0;
         let k = uh / 112.0;
@@ -1070,6 +1070,15 @@ impl App {
         self.hold_reader(ctx, p, full, g);
     }
 
+    /// How tall the replay's strip is upright: its controls, and the momentum graph when there is one.
+    fn replay_bar_h(&self) -> f32 {
+        if self.viewer_has_momentum() {
+            146.0
+        } else {
+            98.0
+        }
+    }
+
     /// A replay's controls: upright a strip along the bottom, sideways the control column.
     fn draw_replay_bar(&self, p: &Painter, full: Rect, board: Rect, ctl: Rect, g: &Game, _now: f64, fr: &mut Frame) {
         let (you, _) = self.seats();
@@ -1106,7 +1115,10 @@ impl App {
             }
         };
         if self.form == Form::Tall {
-            let r = Rect::from_min_max(pos2(board.left(), full.bottom() - 98.0), pos2(board.right(), full.bottom()));
+            let r = Rect::from_min_max(
+                pos2(board.left(), full.bottom() - self.replay_bar_h()),
+                pos2(board.right(), full.bottom()),
+            );
             grad_rr(p, r, 0.0, 0.0, Color32::from_rgb(34, 36, 42), Color32::from_rgb(14, 16, 20));
             p.line_segment([r.left_top(), r.right_top()], Stroke::new(1.5, alpha(GOLD, 0.55)));
             p.rect_filled(Rect::from_min_size(r.min + vec2(8.0, 8.0), vec2(3.0, 34.0)), 1.5, col);
@@ -1121,6 +1133,14 @@ impl App {
                 DIM,
                 0.0,
             );
+            if self.viewer_has_momentum() {
+                let gr = Rect::from_min_size(pos2(r.left() + 8.0, r.top() + 48.0), vec2(r.width() - 16.0, 44.0));
+                if let Some(v) = self.draw_replay_momentum(p, gr, fr) {
+                    let c = if v >= 0.5 { ME } else { OPP };
+                    let t = format!("{:.0}%", v * 100.0);
+                    text_rot(p, pos2(r.right() - 10.0, r.top() + 32.0), Align2::RIGHT_CENTER, &t, bold(13.0), c, 0.0);
+                }
+            }
             let w = (r.width() - 16.0 - 5.0 * 4.0) / 6.0;
             for (j, (lab, b, en, on)) in btns.iter().enumerate() {
                 btn(
@@ -1188,8 +1208,15 @@ impl App {
             items.push(("Show Solution".into(), Btn::PzShow));
             items.push(("Back to Puzzles".into(), Btn::PzBack));
         } else if replay {
-            items.push(("Back to Replays".into(), Btn::RBack));
-            items.push(("Main Menu".into(), Btn::Menu));
+            if self.viewer_has_momentum() {
+                items.push(("Recap".into(), Btn::Recap));
+            }
+            if self.replay_from_game {
+                items.push(("Back to the Game".into(), Btn::RBack));
+            } else {
+                items.push(("Back to Replays".into(), Btn::RBack));
+                items.push(("Main Menu".into(), Btn::Menu));
+            }
         } else if self.table_game() {
             items.push(("Rules".into(), Btn::Help));
             if !out {

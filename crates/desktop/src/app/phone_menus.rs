@@ -1493,7 +1493,8 @@ impl App {
                     + 10.0;
             }
             if let Some(s) = self.short_of(self.deck_sel) {
-                y += self.draw_coll_strip(p, Rect::from_min_size(pos2(x0, y), vec2(x1 - x0, 50.0)), &s, fr) + 10.0;
+                y += self.draw_coll_strip(p, Rect::from_min_size(pos2(x0, y), vec2(x1 - x0, 50.0)), &s, fr) + 8.0;
+                y = self.ph_button_row(p, x0, x1, y, &[("Find Upgrades", Btn::UpOpen, slate(), true)], fr) + 2.0;
             }
             // the cards
             let cols = if self.form == Form::Wide { 6 } else { 3 };

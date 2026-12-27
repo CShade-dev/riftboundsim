@@ -118,6 +118,7 @@ pub(super) mod pg {
     pub const LEAGUE: u16 = 4;
     pub const REPLAYS: u16 = 5;
     pub const STATS: u16 = 6;
+    pub const UPGRADE: u16 = 24;
     pub const FRIENDS: u16 = 7;
     pub const THEORY: u16 = 8;
     pub const TABLE: u16 = 9;

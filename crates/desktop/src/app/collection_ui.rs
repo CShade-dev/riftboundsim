@@ -419,6 +419,15 @@ impl App {
         tile(p, r);
         let hov = self.cur_hover == Some(Hit::Btn(Btn::CollCopy));
         let tx = r.left() + 14.0;
+        // the advisor: what to get next (a phone has its own button under the strip)
+        let mut right = r.right() - 10.0;
+        if !self.form.phone() {
+            let ub = Rect::from_min_size(pos2(right - 130.0, r.center().y - 16.0), vec2(130.0, 32.0));
+            button_look(p, ub, "Find Upgrades", slate(), TXT, self.cur_hover == Some(Hit::Btn(Btn::UpOpen)), true, 0.0);
+            fr.hits.push((ub, Hit::Btn(Btn::UpOpen), false));
+            fr.tip(ub, "Which cards you don't own would help this deck most");
+            right = ub.left() - 8.0;
+        }
         if s.all_n == 0 {
             text_rot(
                 p,
@@ -432,7 +441,7 @@ impl App {
             return r.height();
         }
         let bw = 190.0;
-        let br = Rect::from_min_size(pos2(r.right() - bw - 10.0, r.center().y - 16.0), vec2(bw, 32.0));
+        let br = Rect::from_min_size(pos2(right - bw, r.center().y - 16.0), vec2(bw, 32.0));
         button_look(p, br, "COPY SHOPPING LIST", slate(), TXT, hov, true, 0.0);
         fr.hits.push((br, Hit::Btn(Btn::CollCopy), false));
         let tw = br.left() - tx - 12.0;

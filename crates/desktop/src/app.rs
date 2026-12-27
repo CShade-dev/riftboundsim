@@ -17,6 +17,7 @@ mod goldfish_ui;
 mod league_ui;
 mod match_ui;
 mod meta_ui;
+mod momentum_ui;
 mod mp_ui;
 mod pack_ui;
 mod party_ui;
@@ -33,6 +34,7 @@ mod theory_ui;
 mod top_ui;
 mod touch;
 mod updates_ui;
+mod upgrade_ui;
 use board::*;
 use decks_ui::clip_text;
 use phone::Form;
@@ -146,6 +148,22 @@ enum Btn {
     RPlay,
     RReveal,
     RJump(usize),
+    // the recap of a finished game (an overlay): open it, watch one of its moments, watch the replay
+    Recap,
+    RMoment(u8),
+    RecapWatch,
+    // the upgrade advisor: open it on the selected deck, back, this deck or all cards, new cards at most,
+    // search time, search, finish now, cancel, copy the list, save the upgraded deck
+    UpOpen,
+    UpBack,
+    UpMode(u8),
+    UpLimit(u8),
+    UpTime(u8),
+    UpRun,
+    UpStop,
+    UpCancel,
+    UpCopy,
+    UpSave,
     Pile(u8, u8),
     // playing a friend: lobby, chat
     Mp,
@@ -363,6 +381,8 @@ struct Frame {
     hand_area: Option<Rect>,
     /// the game board's area (where effects play)
     board: Option<Rect>,
+    /// the replay's momentum graph (drag along it to scrub)
+    mom: Option<Rect>,
 }
 impl Frame {
     /// A layer drawn over everything so far (the log, the rules, a pile, the phone's drawer): what's
@@ -400,6 +420,7 @@ enum Screen {
     Table,
     League,
     Puzzles,
+    Upgrade,
 }
 
 /// The deck-import dialog.
@@ -476,6 +497,11 @@ pub struct App {
     /// the replay list and the replay being watched
     rlist: Option<replay_ui::RList>,
     viewer: Option<replay_ui::Viewer>,
+    /// momentum worked out (or under way) for replays; the game that ended last; a replay opened from its end screen
+    moms: Vec<momentum_ui::Mom>,
+    last_rep: Option<rb_engine::replay::Replay>,
+    replay_from_game: bool,
+    upgrade: Option<upgrade_ui::UpView>,
     /// names of the cards in the game on screen, longest first: which card a log line is about
     names: Vec<(&'static str, Cid)>,
     /// how far the open pile can scroll (set while drawing)
@@ -630,6 +656,11 @@ impl App {
         a.mp_env_start();
         if std::env::var("RB_SCENE").as_deref() == Ok("stats") {
             a.open_stats();
+        }
+        if let Ok(s) = std::env::var("RB_SCENE") {
+            if s.starts_with("upgrade") {
+                a.scene_upgrade(&s);
+            }
         }
         // debug: open a section as its tab would (RB_TAB=friends, theory, replays, ...)
         if let Ok(t) = std::env::var("RB_TAB") {
@@ -820,6 +851,10 @@ impl App {
             live: None,
             rlist: None,
             viewer: None,
+            moms: vec![],
+            last_rep: None,
+            replay_from_game: false,
+            upgrade: None,
             names: vec![],
             scroll_max: Default::default(),
             seat: 0,
@@ -1301,6 +1336,10 @@ impl App {
     }
     fn tick(&mut self, g: &mut Game, now: f64) {
         let (you, foe) = self.seats();
+        // a game under way has first call on the processor
+        if g.winner.is_none() && !self.moms.is_empty() {
+            self.drop_unfinished_momentum();
+        }
         // the board is still telling what just happened (a champion's entrance, a spell landing):
         // the AI and your automatic passes wait for it (not with a friend: their moves come when they come)
         if self.mp.is_none() && self.cine.patient && now < self.cine.busy_until {
@@ -1774,6 +1813,9 @@ impl App {
                 self.overlay = if self.overlay == Some(b) { None } else { Some(b) };
                 self.log_scroll = 0.0;
             }
+            Btn::Recap => self.open_recap(),
+            Btn::RMoment(k) => self.go_to_moment(Some(k as usize), now),
+            Btn::RecapWatch => self.go_to_moment(None, now),
             Btn::CloseOverlay => self.overlay = None,
             Btn::FullCtl => self.full_control = !self.full_control,
             Btn::FxLight => {
@@ -1999,6 +2041,7 @@ impl App {
         if let Some((m, c)) = self.theory.as_mut().and_then(|t| t.poll()) {
             self.toast(m, c, now);
         }
+        self.poll_upgrade(now);
         self.poll_mp(now);
         self.poll_party(now);
         self.poll_speed(&ctx, now);
@@ -2006,7 +2049,7 @@ impl App {
         self.poll_top_view(&ctx);
         // the game log and piles belong to a game or replay: they don't follow you to other screens
         if !matches!(self.screen, Screen::Game | Screen::Replay)
-            && matches!(self.overlay, Some(Btn::Log) | Some(Btn::Pile(..)))
+            && matches!(self.overlay, Some(Btn::Log) | Some(Btn::Pile(..)) | Some(Btn::Recap))
         {
             self.overlay = None;
         }
@@ -2128,6 +2171,7 @@ impl App {
             Screen::Table => self.draw_table(&painter, page, now, &mut fr),
             Screen::League => self.draw_league(&painter, page, now, &mut fr),
             Screen::Puzzles => self.draw_puzzles(&painter, page, now, &mut fr),
+            Screen::Upgrade => self.draw_upgrade(&painter, page, now, &mut fr),
         }
         // a phone: a new screen fades in (a game's quick transition, not a cut)
         if self.form.phone() {
@@ -2342,6 +2386,8 @@ impl App {
             self.meta_input(&ctx, &resp, pointer, &fr, now);
         } else if self.screen == Screen::TopUpdate {
             self.top_input(&ctx, &resp, pointer, &fr, now);
+        } else if self.screen == Screen::Upgrade {
+            self.upgrade_input(&ctx, &resp, pointer, &fr, now);
         } else if self.screen == Screen::League {
             self.league_input(&ctx, &resp, pointer, &fr, now);
         } else {
