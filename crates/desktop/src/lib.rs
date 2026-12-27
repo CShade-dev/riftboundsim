@@ -15,6 +15,7 @@ mod replays;
 mod sound;
 mod stats;
 mod topdecks;
+mod vfx;
 mod webdecks;
 
 use std::sync::Arc;

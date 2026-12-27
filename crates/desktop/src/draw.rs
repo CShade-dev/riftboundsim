@@ -2142,3 +2142,51 @@ pub fn card_reader_cat(
     );
     h
 }
+
+/// A rectangle shading from `left` to `right`.
+pub fn hgrad(p: &Painter, r: Rect, left: Color32, right: Color32) {
+    let mut m = Mesh::default();
+    m.colored_vertex(r.left_top(), left);
+    m.colored_vertex(r.right_top(), right);
+    m.colored_vertex(r.right_bottom(), right);
+    m.colored_vertex(r.left_bottom(), left);
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(0, 2, 3);
+    p.add(egui::Shape::mesh(m));
+}
+
+/// A battlefield's frame, the way a game frames a stage: a fine outer line in `col`, a faint inner
+/// one, gilded corners, and the colour of whoever holds it spilling up from its foot.
+pub fn zone_frame(p: &Painter, r: Rect, rad: f32, col: Color32, width: f32, held: bool) {
+    if held {
+        crate::vfx::light(
+            p,
+            r.center_bottom() - vec2(0.0, r.height() * 0.1),
+            vec2(r.width() * 0.5, r.height() * 0.45),
+            col,
+            0.16,
+        );
+    }
+    outline_rr(p, r, rad, 0.0, Stroke::new(width, col));
+    outline_rr(p, r.shrink(4.0), (rad - 3.0).max(2.0), 0.0, Stroke::new(1.0, alpha(GOLD, 0.16)));
+    let len = (r.width().min(r.height()) * 0.14).clamp(10.0, 40.0);
+    let gold = alpha(GOLD2, 0.85);
+    let st = Stroke::new(2.0, gold);
+    let i = 7.0;
+    for (c, dx, dy) in [
+        (r.left_top() + vec2(i, i), 1.0, 1.0),
+        (r.right_top() + vec2(-i, i), -1.0, 1.0),
+        (r.right_bottom() + vec2(-i, -i), -1.0, -1.0),
+        (r.left_bottom() + vec2(i, -i), 1.0, -1.0),
+    ] {
+        p.line_segment([c, c + vec2(dx * len, 0.0)], st);
+        p.line_segment([c, c + vec2(0.0, dy * len)], st);
+        // a small diamond on the corner
+        let d = 3.5;
+        p.add(Shape::convex_polygon(
+            vec![c + vec2(0.0, -d), c + vec2(d, 0.0), c + vec2(0.0, d), c + vec2(-d, 0.0)],
+            gold,
+            Stroke::NONE,
+        ));
+    }
+}

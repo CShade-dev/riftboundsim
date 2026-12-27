@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 mod board;
 mod builder_ui;
+mod cine;
 mod collection_ui;
 mod decks_ui;
 mod goldfish_ui;
@@ -50,6 +51,8 @@ enum Btn {
     Help,
     Menu,
     FullCtl,
+    /// Rules › Effects: full or light
+    FxLight,
     CloseOverlay,
     MullConfirm,
     PDone,
@@ -358,6 +361,8 @@ struct Frame {
     pages: Vec<(Rect, u16, f32)>,
     /// the game's hand: a card pulled up out of it is picked up, and dropped back in it is put away
     hand_area: Option<Rect>,
+    /// the game board's area (where effects play)
+    board: Option<Rect>,
 }
 impl Frame {
     /// A layer drawn over everything so far (the log, the rules, a pile, the phone's drawer): what's
@@ -451,6 +456,10 @@ pub struct App {
     drag: Option<Hit>,
     /// a finger on the game board (touch): what it went down on and what it has become
     grip: Option<touch::Grip>,
+    /// the board's choreography: a spell's card, a champion's entrance, what the AI waits for
+    cine: cine::Cine,
+    /// screenshots: something happening on the board scene (RB_FX)
+    scene_fx: Option<cine::SceneFx>,
     /// screenshots: where the pointer pretends to be (RB_HOVER, or the piece RB_FINGER aims at)
     fake_at: Option<Pos2>,
     scene_finger: Option<Hit>,
@@ -566,6 +575,7 @@ impl App {
             if let Ok(k) = std::env::var("RB_FINGER") {
                 a.scene_finger(&k);
             }
+            a.scene_fx_from_env();
         }
         if std::env::var("RB_SCENE").as_deref() == Ok("xp") {
             a.scene_board();
@@ -795,6 +805,8 @@ impl App {
             score_pulse: vec![-10.0; 4],
             drag: None,
             grip: None,
+            cine: cine::Cine { patient: !cfg!(test), ..Default::default() },
+            scene_fx: None,
             fake_at: None,
             scene_finger: None,
             pick: vec![],
@@ -1163,7 +1175,7 @@ impl App {
         let fxs: Vec<Fx> = g.fx.iter().filter(|f| f.seq >= self.last_fx).cloned().collect();
         self.last_fx = g.fx_n;
         use crate::sound::Sfx;
-        let conquered = fxs.iter().any(|f| matches!(f.kind, FxKind::Conquer(_)));
+        let conquered = fxs.iter().any(|f| matches!(f.kind, FxKind::Conquer { .. }));
         for f in &fxs {
             match f.kind {
                 FxKind::Play { id, .. } => self.sound.play(match def(id).ctype {
@@ -1173,8 +1185,8 @@ impl App {
                 }),
                 FxKind::Dmg(..) => self.sound.play(Sfx::Hit),
                 FxKind::Die { .. } => self.sound.play(Sfx::Die),
-                FxKind::Conquer(_) => self.sound.play(Sfx::Conquer),
-                FxKind::Score(_) if !conquered => self.sound.play(Sfx::Score),
+                FxKind::Conquer { .. } => self.sound.play(Sfx::Conquer),
+                FxKind::Score { .. } if !conquered => self.sound.play(Sfx::Score),
                 FxKind::Turn(pi) => self.sound.play(if pi == you { Sfx::YourTurn } else { Sfx::TheirTurn }),
                 FxKind::Draw(pi) if pi == you => self.sound.play(Sfx::Draw),
                 FxKind::Hide(..) => self.sound.play(Sfx::Hide),
@@ -1192,40 +1204,38 @@ impl App {
             None => self.end_sounded = false,
             _ => {}
         }
-        let mut conquered_bf = fxs.iter().find_map(|f| if let FxKind::Conquer(i) = f.kind { Some(i) } else { None });
-        let mut used_bf: Vec<usize> = vec![];
+        // the board's sequence for this batch; a spell's damage, jolts and deaths wait for it to land
+        let wait = self.cine_fx(g, &fxs, now);
+        let at = |seq: u64| now + wait.get(&seq).copied().unwrap_or(0.0);
         for f in fxs {
             match f.kind {
                 FxKind::Enter(uid) => {
-                    self.pops.insert(uid, now);
+                    if !self.cine.hidden.contains_key(&uid) {
+                        self.pops.insert(uid, now);
+                    }
                 }
                 FxKind::Dmg(uid, n) => {
-                    self.jolts.insert(uid, now);
-                    self.floats.push(Float {
-                        uid,
-                        text: format!("-{n}"),
-                        t0: now,
-                        color: Color32::from_rgb(255, 90, 90),
-                    })
+                    let t0 = at(f.seq);
+                    self.jolts.insert(uid, t0);
+                    self.floats.push(Float { uid, text: format!("-{n}"), t0, color: Color32::from_rgb(255, 90, 90) })
                 }
                 FxKind::Die { uid, name: _, pi } => {
                     if let Some(r) = motion::last(motion::uid(uid)).or_else(|| self.rects.get(&uid).copied()) {
                         let id = self.rect_ids.get(&uid).copied().unwrap_or(Cid::named("Recruit"));
-                        self.ghosts.push(Ghost { rect: r, id, t0: now, mine: pi == you, seed: uid });
+                        self.ghosts.push(Ghost { rect: r, id, t0: at(f.seq), mine: pi == you, seed: uid });
                     }
                 }
                 FxKind::Play { pi, id } if pi != you => self.spot = Some((id, now)),
-                FxKind::Score(pi) => {
-                    // the point flies from the battlefield it came from (the one conquered, else the next one held)
-                    let from = conquered_bf.take().or_else(|| {
-                        (0..g.bfs.len())
-                            .find(|&i| !used_bf.contains(&i) && g.bfs[i].ctrl.is_some_and(|c| g.same_team(c, pi)))
-                    });
-                    if let Some(i) = from {
-                        used_bf.push(i);
+                FxKind::Score { pi, bf } => {
+                    // the point flies from the battlefield it came from
+                    if let Some(i) = bf {
                         self.sparks.push((i, pi, now));
+                        if let Some(r) = motion::anchor_at(motion::spot(motion::SCORE, pi)) {
+                            let col = if pi == you { ME } else { table_ui::seat_col(g, you, pi) };
+                            crate::vfx::burst_later(0.6, crate::vfx::Style::Radiance, r.center(), GOLD2, col, 0.8);
+                        }
                     }
-                    let land = if from.is_some() { now + 0.6 } else { now };
+                    let land = if bf.is_some() { now + 0.6 } else { now };
                     if self.score_pulse.len() < g.players.len() {
                         self.score_pulse.resize(g.players.len(), -10.0);
                     }
@@ -1291,6 +1301,11 @@ impl App {
     }
     fn tick(&mut self, g: &mut Game, now: f64) {
         let (you, foe) = self.seats();
+        // the board is still telling what just happened (a champion's entrance, a spell landing):
+        // the AI and your automatic passes wait for it (not with a friend: their moves come when they come)
+        if self.mp.is_none() && self.cine.patient && now < self.cine.busy_until {
+            return;
+        }
         if self.puzzle.is_some() {
             return self.puzzle_tick(g, now);
         }
@@ -1761,6 +1776,16 @@ impl App {
             }
             Btn::CloseOverlay => self.overlay = None,
             Btn::FullCtl => self.full_control = !self.full_control,
+            Btn::FxLight => {
+                let mut s = self.sound.settings;
+                s.light_fx = !s.light_fx;
+                self.sound.set(s);
+                crate::vfx::set_quality(if s.light_fx {
+                    crate::vfx::Quality::Light
+                } else {
+                    crate::vfx::Quality::Full
+                });
+            }
             Btn::Menu | Btn::ToMenu if self.mtch.as_ref().is_some_and(|m| m.league.is_some()) => {
                 self.record_game(g);
                 self.keep_last(g);
@@ -1958,8 +1983,14 @@ impl App {
     fn frame_ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let (you, _) = self.seats();
         let ctx = ui.ctx().clone();
-        let now = ctx.input(|i| i.time);
+        let now = self.scene_clock(ctx.input(|i| i.time));
         motion::frame(now, ctx.content_rect().size());
+        let q = if self.sound.settings.light_fx { crate::vfx::Quality::Light } else { crate::vfx::Quality::Full };
+        if crate::vfx::quality() != q {
+            crate::vfx::set_quality(q);
+        }
+        crate::vfx::frame(now, ctx.content_rect());
+        self.cine_tick(now);
         crate::art::pump(&ctx);
         if self.screen == Screen::Builder && (crate::prices::status().2 || crate::webdecks::status().2) {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
@@ -1996,6 +2027,24 @@ impl App {
         let view = ui.max_rect();
         let resp = ui.interact(view, ui.scope_id().with("canvas"), Sense::click_and_drag());
         let painter = ui.painter().clone();
+        // the board shakes with big hits (the whole layer; hit areas stay put, a few points at most)
+        let in_game = matches!(self.screen, Screen::Game | Screen::Replay);
+        let off = if in_game { crate::vfx::shake_offset() } else { Vec2::ZERO };
+        ctx.set_transform_layer(ui.layer_id(), egui::emath::TSTransform::from_translation(off));
+        if in_game {
+            // the air over the board takes the battlefields' colours
+            if let Some(g) = self.g.as_ref().filter(|_| self.screen == Screen::Game) {
+                let col = |i: usize| {
+                    let d = g.bfs.get(i).map(|b| def(b.id));
+                    cine::theme_of(d.map_or(Cid::named("Recruit"), |d| d.id)).c2
+                };
+                crate::vfx::ambient(if self.form.phone() { 14 } else { 26 }, col(0), col(1));
+            }
+        } else {
+            crate::vfx::ambient(0, Color32::BLACK, Color32::BLACK);
+            crate::vfx::clear();
+            self.cine.reset();
+        }
         // phone or desktop layouts, by the window's size; on a phone everything stays in the safe area
         self.form = phone::form_of(view);
         background(&painter, view, now, self.form.phone());
@@ -2281,6 +2330,7 @@ impl App {
                 let dy = if self.form.phone() { self.scroll_dy(&ctx) } else { ctx.input(|i| i.smooth_scroll_delta.y) };
                 self.overlay_scroll(dy);
             }
+            self.scene_fx_tick(g, now);
             self.tick(g, now);
         } else if self.screen == Screen::Replay {
             self.replay_input(&ctx, &resp, pointer, &fr, now);
@@ -2304,6 +2354,15 @@ impl App {
             self.g = g_opt;
         }
         self.mp_text(ui, &ctx, &fr, now);
+        // where the board and the legends were (effects start and land there)
+        if let Some(b) = fr.board {
+            self.cine.board = b;
+        }
+        if let Some(g) = &self.g {
+            self.cine.legend_at = (0..g.players.len())
+                .map(|pi| fr.hits.iter().rev().find(|h| h.1 == Hit::Legend(pi)).map(|h| h.0))
+                .collect();
+        }
         // remember geometry for next frame (hover + death ghosts)
         self.rects.extend(fr.rects.drain());
         self.rect_ids.extend(fr.ids.drain());
@@ -2322,10 +2381,19 @@ impl App {
         self.pops.retain(|_, t| now - *t < 0.6);
         self.jolts.retain(|_, t| now - *t < 0.5);
         self.sparks.retain(|s| now - s.2 < 0.9);
-        if motion::busy() {
+        // repaint: every frame where things move (a game, an animation, a finger down); otherwise a
+        // calm 30 a second, which still polls the background work (downloads, theorycraft runs)
+        // (QA pass 14: it used to repaint at full speed on every screen, menus included)
+        let lively = in_game
+            || motion::busy()
+            || crate::vfx::busy()
+            || !self.toasts.is_empty()
+            || ctx.input(|i| i.pointer.any_down() || i.pointer.is_moving());
+        if lively {
             ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
-        ctx.request_repaint();
     }
 }
 

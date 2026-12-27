@@ -539,15 +539,38 @@ pub enum FxKind {
         pi: usize,
         id: Cid,
     },
-    Score(usize),
+    /// a player scores a point, at a battlefield (conquered or held) or by a card's effect
+    Score {
+        pi: usize,
+        bf: Option<usize>,
+    },
     Turn(usize),
     Draw(usize),
     Hide(usize, usize),
     Move(usize),
-    /// a combat starts at this battlefield; a player conquers one; runes are channeled
+    /// a combat starts at this battlefield; a player conquers one; a player channels runes
     Combat(usize),
-    Conquer(usize),
+    Conquer {
+        pi: usize,
+        bf: usize,
+    },
     Channel(usize),
+    /// an ability is used: `src` is the object that has it (a legend, a unit, a gear), `id` its card
+    Activate {
+        pi: usize,
+        src: u32,
+        id: Cid,
+        targets: Vec<u32>,
+    },
+    /// a spell, an ability or a card's triggered ability starts resolving (it didn't fizzle). The
+    /// damage, deaths and the rest it causes follow as their own effects. UI only: not hashed.
+    Resolve {
+        pi: usize,
+        id: Cid,
+        src: u32,
+        targets: Vec<u32>,
+        spell: bool,
+    },
 }
 #[derive(Clone, Debug)]
 pub struct Fx {
@@ -3764,10 +3787,10 @@ impl Game {
             self.players[pi].hold_points += 1;
         }
         if how == "conquer" {
-            self.fx(FxKind::Conquer(pi));
+            self.fx(FxKind::Conquer { pi, bf: bi });
         }
         self.fire(When::OppScores, pi, None, Some(bi), 1);
-        self.fx(FxKind::Score(pi));
+        self.fx(FxKind::Score { pi, bf: Some(bi) });
         let s = self.sv(pi, "score");
         let pts = self.players[pi].points;
         self.log(Some(pi), format!("{s} 1 ({how} {}) → {pts}", self.bf_name(bi)));
@@ -4656,6 +4679,7 @@ impl Game {
             }
         }
         let name = format!("{}: {}", def(e.src_id).name, e.ab.label);
+        self.fx(FxKind::Activate { pi, src, id: e.src_id, targets: targets.to_vec() });
         if a.mana {
             // Add abilities resolve at once (no chain)
             let mut ctx = Ctx { pi, src, id: e.src_id, targets: targets.to_vec(), ..Default::default() };
@@ -4754,7 +4778,12 @@ impl Game {
         let pi = item.pi;
         self.spell_by = if matches!(item.kind, ChainKind::Spell { .. }) { Some(pi) } else { None };
         match item.kind {
-            ChainKind::Trigger(t) => self.resolve_trigger(pi, t),
+            ChainKind::Trigger(t) => {
+                if let Trig::Ab { src, id, .. } = &t {
+                    self.fx(FxKind::Resolve { pi, id: *id, src: *src, targets: vec![], spell: false });
+                }
+                self.resolve_trigger(pi, t)
+            }
             ChainKind::Ability { src, ab_src, idx, targets } => {
                 let Some(a) = self.act_of(ab_src, idx) else { return Ok(()) };
                 let mut ctx = Ctx { pi, src, id: ab_src, targets: targets.clone(), ..Default::default() };
@@ -4766,6 +4795,7 @@ impl Game {
                         return Ok(());
                     }
                 }
+                self.fx(FxKind::Resolve { pi, id: ab_src, src, targets: targets.clone(), spell: false });
                 let _ = &mut ctx;
                 self.run_eff(&a.eff, &mut ctx)
             }
@@ -4805,6 +4835,8 @@ impl Game {
                     self.spell_to_trash(pi, card, &ctx);
                     return Ok(());
                 }
+                let aimed: Vec<u32> = c.targets.iter().copied().filter(|&t| t != 0).collect();
+                self.fx(FxKind::Resolve { pi, id: card.id, src: card.uid, targets: aimed, spell: true });
                 if let Some(e) = &sc.spell {
                     let e = e.clone();
                     self.run_eff(&e, &mut c)?;

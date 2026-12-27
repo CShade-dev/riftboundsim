@@ -86,9 +86,10 @@ impl App {
         let over = self.drop_over(ctx, g);
         let sw = 310.0;
         let board = Rect::from_min_max(full.min, pos2(full.max.x - sw, full.max.y));
+        fr.board = Some(board);
         let side = Rect::from_min_max(pos2(board.max.x, full.min.y), full.max);
         let k = (board.height() / 900.0).clamp(0.72, 1.25);
-        mat(p, board);
+        cine::arena(p, board, g, now, false);
         let uw = 92.0 * k;
         let uh = 112.0 * k;
         let top_h = 74.0 * k;
@@ -157,7 +158,7 @@ impl App {
                 let pop =
                     if vr == r { self.pops.get(&u.uid).map(|t| ((now - t) / 0.45).min(1.0) as f32) } else { None };
                 let sc = pop.map(|t| 0.3 + 0.7 * ease_back(t)).unwrap_or(1.0);
-                let (jolt, flash) = jolt(self.jolts.get(&u.uid).map(|t| (now - t) as f32));
+                let (jolt, flash) = jolt(self.jolts.get(&u.uid).filter(|&&t| now >= t).map(|t| (now - t) as f32));
                 let mine = u.ctrl == you;
                 let can =
                     mine && open && !u.exhausted && matches!(self.sel, Sel::None | Sel::Units(_) | Sel::Inspect(..));
@@ -171,27 +172,29 @@ impl App {
                     None
                 };
                 let hov = self.cur_hover == Some(Hit::Unit(u.uid));
-                unit_token(
-                    p,
-                    vr.translate(jolt),
-                    u.id,
-                    &unit_stats(u),
-                    UnitLook {
-                        glow: glow_c,
-                        selected: sel_units.contains(&u.uid),
-                        scale: sc * if hov { 1.04 } else { 1.0 },
-                        alpha: 0.0,
-                        mine,
-                        hover: hov,
-                        ring: if g.players.len() > 2 && !mine {
-                            Some(table_ui::seat_col(g, you, u.ctrl))
-                        } else {
-                            None
+                if !self.cine.hides(u.uid, now) {
+                    unit_token(
+                        p,
+                        vr.translate(jolt),
+                        u.id,
+                        &unit_stats(u),
+                        UnitLook {
+                            glow: glow_c,
+                            selected: sel_units.contains(&u.uid),
+                            scale: sc * if hov { 1.04 } else { 1.0 },
+                            alpha: 0.0,
+                            mine,
+                            hover: hov,
+                            ring: if g.players.len() > 2 && !mine {
+                                Some(table_ui::seat_col(g, you, u.ctrl))
+                            } else {
+                                None
+                            },
+                            turn: Some(turn),
+                            flash,
                         },
-                        turn: Some(turn),
-                        flash,
-                    },
-                );
+                    );
+                }
                 fr.hits.push((hit, Hit::Unit(u.uid), false));
                 fr.rects.insert(u.uid, vr);
                 fr.ids.insert(u.uid, u.id);
@@ -451,22 +454,31 @@ impl App {
             if b.ctrl.is_some() {
                 glow(p, r.shrink(2.0), 10.0, 0.0, edge, 6.0, 0.35);
             }
-            outline_rr(
+            zone_frame(
                 p,
                 r,
                 12.0,
-                0.0,
-                Stroke::new(
-                    if b.ctrl.is_some() || dest { 2.0 } else { 1.0 },
-                    if dest {
-                        OK
-                    } else if b.ctrl.is_some() {
-                        edge
-                    } else {
-                        alpha(Color32::from_rgb(230, 220, 200), 0.25)
-                    },
-                ),
+                if dest {
+                    OK
+                } else if b.ctrl.is_some() {
+                    edge
+                } else {
+                    alpha(Color32::from_rgb(230, 220, 200), 0.25)
+                },
+                if b.ctrl.is_some() || dest { 2.0 } else { 1.0 },
+                b.ctrl.is_some(),
             );
+            // a showdown here: light pours down on it
+            if sd.is_some() {
+                let pulse = 0.75 + 0.25 * (now as f32 * 3.0).sin();
+                crate::vfx::light(
+                    p,
+                    r.center_top() + vec2(0.0, r.height() * 0.2),
+                    vec2(r.width() * 0.32, r.height() * 0.75),
+                    WARN,
+                    0.14 * pulse,
+                );
+            }
             if over == Some(Dest::Bf(i)) {
                 p.rect_filled(r, 12.0, alpha(OK, 0.14));
             }
@@ -597,35 +609,8 @@ impl App {
         } else {
             self.draw_side(ctx, p, side, g, now, fr);
         }
-        // ---------------- overlays: death ghosts, floats, arrow, drag ghost, spotlight, banner, toasts
-        for gh in &self.ghosts {
-            burn_away(p, gh.rect, gh.id, gh.mine, ((now - gh.t0) / 0.75) as f32, gh.seed);
-        }
-        self.draw_sparks(p, now);
-        for f in &self.floats {
-            if let Some(r) = fr.rects.get(&f.uid).or(self.rects.get(&f.uid)) {
-                let t = ((now - f.t0) / 1.1) as f32;
-                let pos = r.center() - vec2(0.0, 30.0 * t + 10.0);
-                text_rot(
-                    p,
-                    pos + vec2(2.0, 2.0),
-                    Align2::CENTER_CENTER,
-                    &f.text,
-                    figure(30.0 * (1.0 + 0.3 * (1.0 - t))),
-                    alpha(Color32::BLACK, (1.0 - t) * 0.8),
-                    0.0,
-                );
-                text_rot(
-                    p,
-                    pos,
-                    Align2::CENTER_CENTER,
-                    &f.text,
-                    figure(30.0 * (1.0 + 0.3 * (1.0 - t))),
-                    alpha(f.color, 1.0 - t),
-                    0.0,
-                );
-            }
-        }
+        // ---------------- overlays: effects, deaths, damage, a spell's card, an entrance, the opponent's play, the turn
+        self.draw_cine(p, board, bf_area, g, now, fr);
         let aiming = matches!(self.sel, Sel::Card { mode: Mode::Tg | Mode::Sac, .. });
         let card_up = matches!(self.drag, Some(Hit::Hand(_))) && !aiming;
         if let Some(src) = self.arrow_source(fr) {
@@ -645,47 +630,6 @@ impl App {
                         CardLook { glow: Some(OK), alpha: 0.85, ..Default::default() },
                     );
                 }
-            }
-        }
-        if let Some((id, t0)) = self.spot {
-            let t = ((now - t0) / 1.4) as f32;
-            if t < 1.0 {
-                let a = if t < 0.15 {
-                    t / 0.15
-                } else if t > 0.8 {
-                    (1.0 - t) / 0.2
-                } else {
-                    1.0
-                };
-                let sz = vec2(220.0, 308.0) * (0.85 + 0.15 * a);
-                let r = Rect::from_center_size(pos2(board.center().x, board.center().y - 20.0), sz);
-                card_face(p, r, id, CardLook { glow: Some(OPP), alpha: a, ..Default::default() });
-                text_rot(
-                    p,
-                    r.center_top() - vec2(0.0, 20.0),
-                    Align2::CENTER_CENTER,
-                    "OPPONENT PLAYS",
-                    bold(15.0),
-                    alpha(OPP, a),
-                    0.0,
-                );
-            }
-        }
-        if let Some((txt, col, t0)) = &self.banner {
-            let t = ((now - t0) / 1.2) as f32;
-            if t < 1.0 {
-                let a = if t < 0.2 {
-                    t / 0.2
-                } else if t > 0.7 {
-                    (1.0 - t) / 0.3
-                } else {
-                    1.0
-                };
-                let r = Rect::from_center_size(bf_area.center(), vec2(board.width(), 80.0));
-                p.rect_filled(r, 0.0, alpha(Color32::BLACK, 0.55 * a));
-                p.line_segment([r.left_top(), r.right_top()], Stroke::new(2.0, alpha(*col, a)));
-                p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(2.0, alpha(*col, a)));
-                text_rot(p, r.center(), Align2::CENTER_CENTER, txt, display(54.0), alpha(*col, a), 0.0);
             }
         }
         // ---------------- modal layers (a replay shows whose choice it is instead)
@@ -732,7 +676,7 @@ impl App {
             }
         } else if g.phase == Phase::Mulligan && !g.mull[you] {
             self.draw_mulligan(p, full, g, now, fr);
-        } else if let Some(req) = g.pending_req().filter(|r| r.player() == you) {
+        } else if let Some(req) = g.pending_req().filter(|r| r.player() == you && !self.cine.holds_prompt(now)) {
             self.draw_prompt(p, full, g, req, now, fr);
         }
         if self.puzzle.is_some() && !replay {
@@ -1063,8 +1007,14 @@ impl App {
         let usable = pi == you
             && self.screen != Screen::Replay
             && g.abilities_of(l.uid).iter().any(|e| g.ability_info(you, e).is_ok());
-        let r = Rect::from_center_size(c, vec2(h / 1.4, h));
+        let mut r = Rect::from_center_size(c, vec2(h / 1.4, h));
         let hov = self.cur_hover == Some(Hit::Legend(pi));
+        // a legend using its ability flares: it lifts, swells and burns in its colours
+        if let Some((k, col)) = self.cine.flare(pi, p.ctx().input(|i| i.time)) {
+            let up = (k * std::f32::consts::PI).sin();
+            r = r.expand(h * 0.08 * up).translate(vec2(0.0, -h * 0.05 * up));
+            glow(p, r, 8.0, if l.exhausted { 0.16 } else { 0.0 }, col, 16.0 + 14.0 * up, 0.5 + 0.5 * up);
+        }
         card_face(
             p,
             r,
@@ -2199,7 +2149,8 @@ impl App {
                 r.center(),
             );
             self.scroll_max.set((th - clip.height()).max(0.0));
-            let fb = Rect::from_min_size(pos2(r.left() + 28.0, r.bottom() - 62.0), vec2(r.width() - 260.0, 42.0));
+            let w = r.width() - 260.0;
+            let fb = Rect::from_min_size(pos2(r.left() + 28.0, r.bottom() - 62.0), vec2(w * 0.64, 42.0));
             self.modal_btn(
                 p,
                 fb,
@@ -2211,6 +2162,20 @@ impl App {
                 if self.full_control { selected() } else { slate() },
                 true,
                 fr,
+            );
+            let light = self.sound.settings.light_fx;
+            self.modal_btn(
+                p,
+                Rect::from_min_size(pos2(fb.right() + 10.0, fb.top()), vec2(w * 0.36 - 10.0, 42.0)),
+                if light { "Effects: Light" } else { "Effects: Full" },
+                Btn::FxLight,
+                if light { slate() } else { selected() },
+                true,
+                fr,
+            );
+            fr.tip(
+                Rect::from_min_size(pos2(fb.right() + 10.0, fb.top()), vec2(w * 0.36 - 10.0, 42.0)),
+                "Full: champions make entrances, spells fly to their targets, the board shakes. Light: quicker and calmer.",
             );
             self.modal_btn(
                 p,

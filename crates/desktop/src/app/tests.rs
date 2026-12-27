@@ -669,6 +669,39 @@ fn frame_time() {
     app.on_menu_btn(Btn::Theory, &ctx, 0.0);
     app.theory.as_mut().unwrap().owned_only = true;
     time(&mut app, "theorycraft, owned only");
+    // the game board: quiet, with a spell's sequence playing, and with the particles at their cap
+    app.theory = None;
+    app.scene_board();
+    time(&mut app, "game board, first frames");
+    time(&mut app, "game board");
+    for what in ["rocket", "champion"] {
+        app.scene_board();
+        app.scene_fx = Some(cine::SceneFx { what: what.into(), freeze: None, at: None, frames: 0 });
+        time(&mut app, &format!("game board, {what} sequence"));
+    }
+    app.scene_board();
+    app.scene_fx = None;
+    let time_busy = |app: &mut App, what: &str| {
+        for k in 0..5 {
+            ui_frame(app, &ctx, vec2(1480.0, 920.0), 20.0 + k as f64 * 0.016, vec![]);
+        }
+        let t = std::time::Instant::now();
+        for k in 0..60 {
+            if k % 10 == 0 {
+                for i in 0..8 {
+                    let at = pos2(200.0 + i as f32 * 120.0, 400.0);
+                    crate::vfx::burst_later(0.0, crate::vfx::Style::Blast, at, Color32::RED, Color32::GOLD, 3.0);
+                }
+            }
+            ui_frame(app, &ctx, vec2(1480.0, 920.0), 20.1 + k as f64 * 0.016, vec![]);
+        }
+        let (n, ..) = crate::vfx::counts();
+        eprintln!("{what}: {:.2} ms a frame ({n} particles at the end)", t.elapsed().as_secs_f64() * 1000.0 / 60.0);
+    };
+    time_busy(&mut app, "game board, particles at the cap");
+    app.sound.settings.light_fx = true;
+    time_busy(&mut app, "game board, particles at the cap, light effects");
+    app.sound.settings.light_fx = false;
 }
 
 #[test]
@@ -1611,7 +1644,7 @@ fn a_pack_tears_open_and_thumbs_through() {
     use pack_ui::{Rip, FLIP_SECS, TEAR_SECS};
     let ctx = egui::Context::default();
     let mut app = App::blank();
-    app.sound.settings = crate::sound::Settings { volume: 1.0, muted: false };
+    app.sound.settings = crate::sound::Settings { volume: 1.0, muted: false, light_fx: false };
     app.lg.nosave = true;
     app.lg.run = None;
     app.on_menu_btn(Btn::League, &ctx, 0.0);
@@ -1975,6 +2008,92 @@ fn discard_prompt_and_mulligan() {
     app.on_hit(&mut g, Hit::Pick(pick), 0.0, false);
     app.on_hit(&mut g, Hit::Btn(Btn::PDone), 0.0, false);
     assert!(g.players[H].trash.iter().any(|x| x.uid == pick));
+}
+
+// ------------------------------------------------------------------ the board's sequences (cine.rs)
+/// The app as if it were drawing the board (the sequences need to know where it is).
+fn on_board(app: &mut App, g: &Game) {
+    app.screen = Screen::Game;
+    app.cine.patient = true;
+    app.cine.board = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 640.0));
+    app.last_fx = g.fx_n;
+    app.last_log_n = g.log_n;
+    crate::vfx::set_quality(crate::vfx::Quality::Full);
+}
+fn play_to_base(app: &mut App, g: &mut Game, c: u32, now: f64) {
+    app.on_hit(g, Hit::Hand(c), now, false);
+    if matches!(app.sel, Sel::Card { mode: Mode::Loc, .. }) {
+        app.on_hit(g, Hit::Base, now, false);
+    } else if matches!(app.sel, Sel::Card { .. }) {
+        app.on_hit(g, Hit::Btn(Btn::Play), now, false);
+    }
+}
+#[test]
+fn a_champion_makes_an_entrance_and_the_game_waits_for_it() {
+    let (mut app, mut g) = setup([DeckId::Jinx, DeckId::Viktor]);
+    on_board(&mut app, &g);
+    runes(&mut g, Dom::Fury, 8);
+    let c = give(&mut g, Cid::named("Jinx, Demolitionist"));
+    play_to_base(&mut app, &mut g, c, 10.0);
+    let jinx = g.players[H].base.iter().find(|u| u.id == Cid::named("Jinx, Demolitionist")).map(|u| u.uid);
+    let jinx = jinx.expect("Jinx is played");
+    let s = app.cine.splash.expect("a champion gets its entrance");
+    assert_eq!(s.uid, jinx);
+    assert!(app.cine.hides(jinx, 10.5), "the unit waits off the board while its card is shown");
+    assert!(!app.cine.hides(jinx, s.end + 0.2), "and is drawn once it has flown to its place");
+    assert!(app.cine.busy_until > s.end && app.cine.busy_until <= 10.0 + 3.2, "the AI waits, but never long");
+    assert!(app.cine.holds_prompt(10.5), "its 'discard 2' waits for the entrance to finish");
+    assert!(!app.cine.holds_prompt(s.end + 0.5));
+    assert!(crate::vfx::busy());
+    // the tick flies the card down, then lets it go
+    app.cine_tick(s.end + 0.01);
+    assert!(app.cine.splash.as_ref().is_some_and(|s| s.launched));
+    app.cine_tick(s.end + 1.0);
+    assert!(app.cine.splash.is_none() && app.cine.hidden.is_empty());
+    // the AI doesn't move while the board is busy (nothing in the game changes)
+    let (log_n, fx_n) = (g.log_n, g.fx_n);
+    app.tick(&mut g, 10.4);
+    assert_eq!((g.log_n, g.fx_n), (log_n, fx_n));
+}
+#[test]
+fn a_spells_damage_shows_when_it_lands() {
+    let (mut app, mut g) = setup([DeckId::Jinx, DeckId::Viktor]);
+    on_board(&mut app, &g);
+    runes(&mut g, Dom::Fury, 4);
+    g.bfs[0].ctrl = Some(A);
+    let e = unit(&mut g, A, Cid::named("Eager Apprentice"), Dest::Bf(0));
+    let c = give(&mut g, Cid::named("Void Seeker"));
+    app.on_hit(&mut g, Hit::Hand(c), 20.0, false);
+    app.on_hit(&mut g, Hit::Unit(e), 20.0, false);
+    assert_eq!(g.chain.len(), 1);
+    for _ in 0..4 {
+        if g.chain.is_empty() {
+            break;
+        }
+        let p = g.priority.unwrap();
+        g.dispatch(p, Action::Pass).unwrap();
+    }
+    assert!(g.chain.is_empty() && g.unit(e).is_none(), "Void Seeker resolved and killed it");
+    app.rects.insert(e, Rect::from_min_size(egui::pos2(700.0, 200.0), egui::vec2(80.0, 110.0)));
+    app.changed(&mut g, 21.0);
+    let f = app.floats.iter().find(|f| f.uid == e).expect("a damage number for the unit");
+    assert!(f.t0 > 21.2, "the number waits for the missile: {}", f.t0);
+    assert!(app.ghosts.iter().any(|gh| gh.t0 >= f.t0), "and it dies when hit, not before");
+    assert!(app.cine.busy_until > f.t0, "the AI waits until it has landed");
+    assert!(app.cine.cast.iter().any(|c| c.id == Cid::named("Void Seeker")), "the card is shown being cast");
+}
+#[test]
+fn light_effects_skip_the_entrances() {
+    let (mut app, mut g) = setup([DeckId::Jinx, DeckId::Viktor]);
+    on_board(&mut app, &g);
+    crate::vfx::set_quality(crate::vfx::Quality::Light);
+    runes(&mut g, Dom::Fury, 8);
+    let c = give(&mut g, Cid::named("Jinx, Demolitionist"));
+    play_to_base(&mut app, &mut g, c, 30.0);
+    assert!(g.players[H].base.iter().any(|u| u.id == Cid::named("Jinx, Demolitionist")));
+    assert!(app.cine.splash.is_none() && app.cine.hidden.is_empty());
+    assert!(crate::vfx::shake_offset() == egui::Vec2::ZERO);
+    crate::vfx::set_quality(crate::vfx::Quality::Full);
 }
 
 // ------------------------------------------------------------------ random-input crash hunt

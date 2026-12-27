@@ -4,6 +4,42 @@ The app's look, worked through the design method the user supplied
 (subject first, one accent with one job, separate display and reading type, one light, measured contrast).
 Tokens live at the top of `crates/desktop/src/draw.rs`; change them there, not inline.
 
+## Art direction: a Riot digital game (Dec 26, 2026)
+Asked for: "feel more like a game instead of a sim", like an actual game of Riftbound, with extra animations
+for certain cards. The direction picked was a Riot digital card game (Legends of Runeterra's dramatic board and
+big effects), with the table look kept underneath. Desktop and phone get the same treatment.
+- **The board is an arena** (`cine::arena`). The cloth stays, but each battlefield's art is washed wide behind
+  its half of the board, drifting slowly, with soft seams between them, a warm light from above and dark edges.
+  Every game's table looks like the places it's fought over.
+- **Battlefield zones are framed** (`draw::zone_frame`): an outline in the holder's colour, a thin gold inner line,
+  gilded corner brackets. A battlefield with a showdown on it lights up from inside.
+- **Big things get a moment** (`app/cine.rs`). The engine reports a card resolving (`FxKind::Resolve`), an
+  ability being used (`Activate`) and where a point came from (`Score { bf }`, `Conquer { bf }`); the app turns
+  each batch into a short sequence:
+  - a **champion** played comes in as its card, large, over a dimmed board, with turning rays, its name and
+    "YOUR / THEIR CHAMPION", then flies to its place and lands with its own burst (about 1 s);
+  - a **big spell** (cost 5+, removal, counters, team pumps, 4+ damage, or one of the named signatures) shows its
+    card in the middle; then its effect leaves the card in its own look: Falling Star is a meteor, Super Mega
+    Death Rocket! a rocket, Disintegrate and Hextech Ray beams, Sky Splitter and the other sky spells lightning
+    from above, rain spells several hits, The Ruination a nova. Smaller spells skip the card and just travel;
+  - a **legend** flares (its portrait lifts and glows) and its effect reaches what it hit;
+  - **combat** clashes at its battlefield with "COMBAT"; a **conquest** sends a shockwave, a column of light
+    and "CONQUERED"; points fly to the score ring.
+  Champions have a look each (`CHAMPS`, about 100: Jinx pink and cyan rockets, Volibear storm, Ahri foxfire);
+  anything else takes its domain's.
+- **Hits wait for the effect.** Damage numbers, the hit jolt and the death all wait until the missile lands
+  (`cine_fx` returns each one's delay), and the AI and your automatic passes wait for a sequence to finish
+  (`Cine::busy_until`, never more than 3.2 s). A choice that comes right after (Jinx's "discard 2") waits for
+  the entrance too (`holds_prompt`). With a friend nothing waits: their moves come when they come.
+- **The effects** are one particle and light system (`vfx.rs`), drawn as a single mesh per frame: 18 looks
+  (storm, flame, blast, arcane, void, blades, wind, bloom, frost, radiance, shadow, shots, quake, tide, sand,
+  song, cards, hextech), shots that fly (orb, streak, rocket, meteor, spinner), rings, lightning, beams, columns,
+  rays, cuts, flashes and screen shake. Glow is additive (a colour with alpha 0 in egui's premultiplied blend).
+  Motes drift over the board in the battlefields' colours.
+- **Effects: Full / Light** in the game's Rules panel (saved with the sound settings). Light keeps the travelling
+  effects but skips the entrances and the big cards, shakes nothing, uses fewer particles and drifts nothing:
+  for slower machines and for people who'd rather play fast.
+
 ## Art direction: at the table (Dec 17, 2026)
 The game is played on a table, so every screen sits on one. The previous direction copied the League
 client (navy ground, hextech gold frames, corner filigree, Inter everywhere) and read as a generic

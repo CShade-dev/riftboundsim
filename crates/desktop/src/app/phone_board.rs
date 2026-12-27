@@ -209,6 +209,7 @@ impl App {
         // ---------------- layout
         let ctl_w = if tall { 0.0 } else { 118.0 };
         let board = Rect::from_min_max(full.min, pos2(full.right() - ctl_w, full.bottom()));
+        fr.board = Some(board);
         let ctl = Rect::from_min_max(pos2(board.right(), full.top()), full.max);
         // upright, the bases and the hand grow with the screen (an SE to a Pro Max)
         let fh = full.height();
@@ -284,7 +285,8 @@ impl App {
                 let pop =
                     if vr == r { self.pops.get(&u.uid).map(|t| ((now - t) / 0.45).min(1.0) as f32) } else { None };
                 let sc = pop.map(|t| 0.3 + 0.7 * ease_back(t)).unwrap_or(1.0);
-                let (jolt, flash) = super::jolt(self.jolts.get(&u.uid).map(|t| (now - t) as f32));
+                let (jolt, flash) =
+                    super::jolt(self.jolts.get(&u.uid).filter(|&&t| now >= t).map(|t| (now - t) as f32));
                 let mine = u.ctrl == you;
                 let can =
                     mine && open && !u.exhausted && matches!(self.sel, Sel::None | Sel::Units(_) | Sel::Inspect(..));
@@ -298,23 +300,25 @@ impl App {
                     None
                 };
                 let hov = self.cur_hover == Some(Hit::Unit(u.uid));
-                unit_token(
-                    p,
-                    vr.translate(jolt),
-                    u.id,
-                    &unit_stats(u),
-                    UnitLook {
-                        glow: glow_c,
-                        selected: sel_units.contains(&u.uid),
-                        scale: sc,
-                        alpha: 0.0,
-                        mine,
-                        hover: hov,
-                        ring: if multi && !mine { Some(table_ui::seat_col(g, you, u.ctrl)) } else { None },
-                        turn: Some(turn),
-                        flash,
-                    },
-                );
+                if !self.cine.hides(u.uid, now) {
+                    unit_token(
+                        p,
+                        vr.translate(jolt),
+                        u.id,
+                        &unit_stats(u),
+                        UnitLook {
+                            glow: glow_c,
+                            selected: sel_units.contains(&u.uid),
+                            scale: sc,
+                            alpha: 0.0,
+                            mine,
+                            hover: hov,
+                            ring: if multi && !mine { Some(table_ui::seat_col(g, you, u.ctrl)) } else { None },
+                            turn: Some(turn),
+                            flash,
+                        },
+                    );
+                }
                 fr.hits.push((hit, Hit::Unit(u.uid), false));
                 fr.rects.insert(u.uid, vr);
                 fr.ids.insert(u.uid, u.id);
@@ -391,8 +395,8 @@ impl App {
                 ));
             }
         };
-        // ---------------- the playmat: the table's cloth, a faint rune circle under the battlefields
-        mat(p, board);
+        // ---------------- the arena: the cloth, the battlefields' landscapes behind their zones, light
+        cine::arena(p, board, g, now, true);
         // ---------------- the top bar: the drawer, then the opponent(s): portrait, name, what they hold, their score
         grad_rr(p, top, 0.0, 0.0, Color32::from_rgb(34, 36, 42), Color32::from_rgb(14, 16, 20));
         p.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.5, alpha(GOLD, 0.55)));
@@ -607,22 +611,31 @@ impl App {
             if b.ctrl.is_some() {
                 glow(p, r.shrink(2.0), 9.0, 0.0, edge, 5.0, 0.35);
             }
-            outline_rr(
+            zone_frame(
                 p,
                 r,
                 10.0,
-                0.0,
-                Stroke::new(
-                    if b.ctrl.is_some() || dest { 1.8 } else { 1.0 },
-                    if dest {
-                        OK
-                    } else if b.ctrl.is_some() {
-                        edge
-                    } else {
-                        alpha(Color32::from_rgb(230, 220, 200), 0.25)
-                    },
-                ),
+                if dest {
+                    OK
+                } else if b.ctrl.is_some() {
+                    edge
+                } else {
+                    alpha(Color32::from_rgb(230, 220, 200), 0.25)
+                },
+                if b.ctrl.is_some() || dest { 1.8 } else { 1.0 },
+                b.ctrl.is_some(),
             );
+            // a showdown here: light pours down on it
+            if sd.is_some() {
+                let pulse = 0.75 + 0.25 * (now as f32 * 3.0).sin();
+                crate::vfx::light(
+                    p,
+                    r.center_top() + vec2(0.0, r.height() * 0.2),
+                    vec2(r.width() * 0.32, r.height() * 0.75),
+                    WARN,
+                    0.14 * pulse,
+                );
+            }
             if over == Some(Dest::Bf(i)) {
                 p.rect_filled(r, 10.0, alpha(OK, 0.16));
             }
@@ -1022,60 +1035,12 @@ impl App {
                 fr.hits.push((r, Hit::Peek(c), false));
             }
         }
-        // ---------------- motion: death ghosts, floating numbers, the targeting arrow, a dragged card, the opponent's play, banners
-        for gh in &self.ghosts {
-            burn_away(p, gh.rect, gh.id, gh.mine, ((now - gh.t0) / 0.75) as f32, gh.seed);
-        }
-        self.draw_sparks(p, now);
-        for f in &self.floats {
-            if let Some(r) = fr.rects.get(&f.uid).or(self.rects.get(&f.uid)) {
-                let t = ((now - f.t0) / 1.1) as f32;
-                let pos = r.center() - vec2(0.0, 24.0 * t + 8.0);
-                text_rot(
-                    p,
-                    pos,
-                    Align2::CENTER_CENTER,
-                    &f.text,
-                    figure(22.0 * (1.0 + 0.3 * (1.0 - t))),
-                    alpha(f.color, 1.0 - t),
-                    0.0,
-                );
-            }
-        }
+        // ---------------- motion: effects, deaths, damage, a spell's card, an entrance, the opponent's play, the turn
+        self.draw_cine(p, board, bf_area, g, now, fr);
         if !replay && !self.puzzle_locked() && self.drag.is_none() {
             self.ability_bubbles(p, board, g, fr);
         }
         self.draw_drag(ctx, p, board, g, now, fr);
-        if let Some((id, t0)) = self.spot {
-            let t = ((now - t0) / 1.4) as f32;
-            if t < 1.0 {
-                let a = if t < 0.15 {
-                    t / 0.15
-                } else if t > 0.8 {
-                    (1.0 - t) / 0.2
-                } else {
-                    1.0
-                };
-                let sz = vec2(150.0, 210.0) * (0.85 + 0.15 * a);
-                let r = Rect::from_center_size(bf_area.center(), sz);
-                card_face(p, r, id, CardLook { glow: Some(OPP), alpha: a, ..Default::default() });
-                text_rot(
-                    p,
-                    r.center_top() - vec2(0.0, 12.0),
-                    Align2::CENTER_CENTER,
-                    "OPPONENT PLAYS",
-                    bold(12.0),
-                    alpha(OPP, a),
-                    0.0,
-                );
-            }
-        }
-        if let Some((txt, col, t0)) = &self.banner {
-            let t = ((now - t0) / 1.3) as f32;
-            if t < 1.0 {
-                turn_banner(p, bf_area.center(), board.width(), txt, *col, t);
-            }
-        }
         // ---------------- a replay: its controls
         if replay {
             self.draw_replay_bar(p, full, board, ctl, g, now, fr);
@@ -1089,7 +1054,7 @@ impl App {
             }
         } else if g.phase == Phase::Mulligan && !g.mull[you] {
             self.draw_mulligan(p, full, g, now, fr);
-        } else if let Some(req) = g.pending_req().filter(|r| r.player() == you) {
+        } else if let Some(req) = g.pending_req().filter(|r| r.player() == you && !self.cine.holds_prompt(now)) {
             self.draw_prompt(p, full, g, req, now, fr);
         }
         if self.puzzle.is_some() && !replay && !self.ph.drawer && self.overlay.is_none() {
@@ -1566,7 +1531,18 @@ impl App {
                     true,
                     fr,
                 );
-                let clip = Rect::from_min_max(pos2(r.left() + 16.0, top), pos2(r.right() - 16.0, fb.top() - 10.0));
+                let light = self.sound.settings.light_fx;
+                let fx = fb.translate(vec2(0.0, -(fb.height() + 8.0)));
+                self.modal_btn(
+                    p,
+                    fx,
+                    if light { "Effects: Light (calmer, quicker)" } else { "Effects: Full" },
+                    Btn::FxLight,
+                    if light { slate() } else { selected() },
+                    true,
+                    fr,
+                );
+                let clip = Rect::from_min_max(pos2(r.left() + 16.0, top), pos2(r.right() - 16.0, fx.top() - 10.0));
                 let text = if phone::touch() {
                     HELP_TEXT
                         .replace("Click ", "Tap ")
@@ -1695,7 +1671,7 @@ pub(super) fn hud_stats(p: &Painter, at: Pos2, items: &[(Mini, String)], k: f32,
 }
 
 /// "YOUR TURN": a gold-ruled band that springs in over the battlefields, holds, and fades.
-fn turn_banner(p: &Painter, c: Pos2, w: f32, txt: &str, col: Color32, t: f32) {
+pub(super) fn turn_banner(p: &Painter, c: Pos2, w: f32, txt: &str, col: Color32, t: f32) {
     let a = if t < 0.15 {
         t / 0.15
     } else if t > 0.72 {

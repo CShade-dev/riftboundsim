@@ -1479,7 +1479,7 @@ impl Game {
                 }
                 self.add_points(ctx.pi, k);
                 self.fire(When::OppScores, ctx.pi, None, None, k);
-                self.fx(FxKind::Score(ctx.pi));
+                self.fx(FxKind::Score { pi: ctx.pi, bf: None });
                 let s = self.sv(ctx.pi, "score");
                 let pts = self.players[ctx.pi].points;
                 self.log(Some(ctx.pi), format!("{name}: {s} {k} → {pts}"));

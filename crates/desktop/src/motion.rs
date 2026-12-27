@@ -138,6 +138,21 @@ pub fn place_from(key: u64, to: Rect, from: Option<Rect>) -> Rect {
     })
 }
 
+/// Send `key` flying from `from` to wherever it belongs (a champion leaving its entrance for its place).
+pub fn launch(key: u64, from: Rect) {
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let now = s.now;
+        if let Some(tr) = s.tracks.get_mut(&key) {
+            let d = (tr.to.center() - from.center()).length();
+            tr.from = from;
+            tr.t0 = now;
+            tr.dur = duration(d).max(0.3);
+            tr.arc = (d * 0.12).min(70.0);
+        }
+    })
+}
+
 /// The angle to draw `key` at, easing towards `to` (radians).
 pub fn tilt(key: u64, to: f32) -> f32 {
     S.with(|s| {
