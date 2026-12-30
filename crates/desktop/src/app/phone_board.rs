@@ -1043,6 +1043,7 @@ impl App {
         self.draw_drag(ctx, p, board, g, now, fr);
         // ---------------- a replay: its controls
         if replay {
+            self.draw_step_badge(p, fr);
             self.draw_replay_bar(p, full, board, ctl, g, now, fr);
         }
         // ---------------- modal layers
@@ -1073,7 +1074,7 @@ impl App {
     /// How tall the replay's strip is upright: its controls, and the momentum graph when there is one.
     fn replay_bar_h(&self) -> f32 {
         if self.viewer_has_momentum() {
-            146.0
+            214.0
         } else {
             98.0
         }
@@ -1135,6 +1136,15 @@ impl App {
             );
             if self.viewer_has_momentum() {
                 let gr = Rect::from_min_size(pos2(r.left() + 8.0, r.top() + 48.0), vec2(r.width() - 16.0, 44.0));
+                // the step's grade, what was better, and on to your next key move
+                let vy = gr.bottom() + 5.0;
+                self.draw_verdict(p, pos2(r.left() + 10.0, vy + 5.0), r.width() - 140.0, 14.0, fr);
+                self.draw_next_key(p, Rect::from_min_size(pos2(r.right() - 118.0, vy), vec2(110.0, 32.0)), fr);
+                if let Some(t) = self.step_verdict().and_then(|j| self.step_better(&j)) {
+                    let f = body(12.0);
+                    let t = clip_text(p, &clean(&t), f.clone(), r.width() - 20.0);
+                    text_rot(p, pos2(r.left() + 10.0, vy + 45.0), Align2::LEFT_CENTER, &t, f, TXT, 0.0);
+                }
                 if let Some(v) = self.draw_replay_momentum(p, gr, fr) {
                     let c = if v >= 0.5 { ME } else { OPP };
                     let t = format!("{:.0}%", v * 100.0);
@@ -1166,6 +1176,13 @@ impl App {
                 0.0,
             );
             y += 10.0;
+            if self.viewer_has_momentum() {
+                y += self.draw_verdict(p, pos2(x, y), w, 11.0, fr) + 3.0;
+            }
+            let stxt = match self.step_verdict().and_then(|j| self.step_better(&j)) {
+                Some(b) => format!("{stxt}\n{b}"),
+                None => stxt,
+            };
             let gal = p.layout(clean(&stxt), body(10.5), TXT, w);
             let gh = gal.size().y.min(ctl.bottom() - 3.0 * 36.0 - 16.0 - y);
             p.with_clip_rect(Rect::from_min_size(pos2(x, y), vec2(w, gh.max(0.0)))).galley(pos2(x, y), gal, TXT);

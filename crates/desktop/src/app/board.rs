@@ -605,6 +605,7 @@ impl App {
         self.draw_hand(p, hand_area, g, now, fr, k);
         // ---------------- sidebar
         if replay {
+            self.draw_step_badge(p, fr);
             self.draw_replay_side(p, side, g, now, fr);
         } else {
             self.draw_side(ctx, p, side, g, now, fr);

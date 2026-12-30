@@ -12,6 +12,7 @@ pub mod decks;
 pub mod effects;
 pub mod game;
 pub mod goldfish;
+pub mod grade;
 pub mod matchplay;
 pub mod meta;
 pub mod momentum;

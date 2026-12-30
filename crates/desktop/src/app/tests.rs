@@ -2143,6 +2143,46 @@ fn a_finished_game_has_a_recap_that_opens_its_replay() {
     assert!(app.screen == Screen::Replays);
 }
 #[test]
+fn a_replay_grades_its_moves_and_leads_to_the_key_ones() {
+    use rb_engine::grade::Grade;
+    let mut app = App::blank();
+    app.meta.on = false;
+    app.start(0.0);
+    let mut g = app.g.take().unwrap();
+    let pol = ai::Policy::new(ai::Level::Easy);
+    while g.winner.is_none() && ai::ai_step_with(&mut g, [&pol, &pol]) {}
+    app.g = Some(g);
+    app.poll_live(1.0);
+    app.open_recap();
+    let r = app.last_rep.clone().unwrap();
+    wait_for("the review", || app.review_ready(&r));
+    // every screen and tab draws, on desktop and phone, and its buttons can be pressed over the recap
+    let ctx = egui::Context::default();
+    for size in [vec2(1480.0, 920.0), vec2(1120.0, 740.0), vec2(393.0, 852.0), vec2(852.0, 393.0)] {
+        for tab in [1, 0] {
+            app.on_btn_for_test(Btn::RecapTab(tab), 2.0);
+            assert_eq!(app.recap_tab, tab);
+            ui_frame(&mut app, &ctx, size, 2.0, vec![]);
+            ui_frame(&mut app, &ctx, size, 2.1, vec![]);
+            assert!(app.last_hits.iter().any(|h| h.1 == Hit::Btn(Btn::RecapTab(1 - tab)) && h.2), "{size:?}");
+        }
+    }
+    // a verdict put in by hand: the replay shows it on its step, and M leads there
+    app.go_to_moment(None, 3.0);
+    let at =
+        r.inputs.iter().position(|i| matches!(i, rb_engine::replay::Input::Act { p: 0, a: Action::EndTurn })).unwrap();
+    app.set_verdict(&r, at, Grade::Blunder, 0.3);
+    app.go_to_next_key();
+    let v = app.viewer.as_ref().unwrap();
+    assert_eq!(v.stops[v.at], at + 1);
+    let j = app.step_verdict().unwrap();
+    assert!(j.at == at && j.grade == Grade::Blunder);
+    assert!(app.step_better(&j).unwrap().starts_with("Better: "));
+    for size in [vec2(1480.0, 920.0), vec2(1120.0, 740.0), vec2(393.0, 852.0), vec2(852.0, 393.0)] {
+        ui_frame(&mut app, &ctx, size, 4.0, vec![]);
+    }
+}
+#[test]
 fn the_advisor_needs_a_collection_then_finds_and_saves() {
     let _l = DECKS_FILE.lock().unwrap_or_else(|e| e.into_inner());
     let file = std::env::temp_dir().join(format!("rb-up-{}.json", std::process::id()));

@@ -27,6 +27,7 @@ mod phone_menus;
 mod prompt_ui;
 mod puzzle_ui;
 mod replay_ui;
+mod review_ui;
 mod shell;
 mod stats_ui;
 mod table_ui;
@@ -152,6 +153,10 @@ enum Btn {
     Recap,
     RMoment(u8),
     RecapWatch,
+    // its tabs (0 moves, 1 swings), one of its key moves, the next key move of the replay
+    RecapTab(u8),
+    RvMove(u8),
+    RvNext,
     // the upgrade advisor: open it on the selected deck, back, this deck or all cards, new cards at most,
     // search time, search, finish now, cancel, copy the list, save the upgraded deck
     UpOpen,
@@ -501,6 +506,8 @@ pub struct App {
     moms: Vec<momentum_ui::Mom>,
     last_rep: Option<rb_engine::replay::Replay>,
     replay_from_game: bool,
+    /// the recap's tab: 0 moves, 1 swings
+    recap_tab: u8,
     upgrade: Option<upgrade_ui::UpView>,
     /// names of the cards in the game on screen, longest first: which card a log line is about
     names: Vec<(&'static str, Cid)>,
@@ -854,6 +861,7 @@ impl App {
             moms: vec![],
             last_rep: None,
             replay_from_game: false,
+            recap_tab: 0,
             upgrade: None,
             names: vec![],
             scroll_max: Default::default(),
@@ -1816,6 +1824,8 @@ impl App {
             Btn::Recap => self.open_recap(),
             Btn::RMoment(k) => self.go_to_moment(Some(k as usize), now),
             Btn::RecapWatch => self.go_to_moment(None, now),
+            Btn::RecapTab(k) => self.set_recap_tab(k),
+            Btn::RvMove(k) => self.go_to_key(k as usize, now),
             Btn::CloseOverlay => self.overlay = None,
             Btn::FullCtl => self.full_control = !self.full_control,
             Btn::FxLight => {

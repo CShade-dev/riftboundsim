@@ -40,6 +40,11 @@ big effects), with the table look kept underneath. Desktop and phone get the sam
   effects but skips the entrances and the big cards, shakes nothing, uses fewer particles and drifts nothing:
   for slower machines and for people who'd rather play fast.
 
+## Move grades (Dec 30, 2026)
+A badge is a sign on a colour (`review_ui::badge_of`), and every sign differs, so colour is never the only cue. It sits
+on the step in the replay panel, on the corner of the card that acted, on the graph as a dot and in the recap's Moves tab.
+Text beside it is one label, what it cost, and one "Better: ..." line; what a label means is in its tip.
+
 ## Art direction: at the table (Dec 17, 2026)
 The game is played on a table, so every screen sits on one. The previous direction copied the League
 client (navy ground, hextech gold frames, corner filigree, Inter everywhere) and read as a generic
