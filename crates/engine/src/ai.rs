@@ -1044,7 +1044,7 @@ fn mulligan_by_trying(g: &Game, pi: usize, p: &AiParams) -> Option<Vec<u32>> {
     best.map(|b| opts[b.1].clone())
 }
 
-fn heuristic(g: &Game, pi: usize, p: &AiParams) -> Action {
+pub(crate) fn heuristic(g: &Game, pi: usize, p: &AiParams) -> Action {
     if g.phase == Phase::Mulligan {
         return Action::Mulligan(mulligan(g, pi, p));
     }
@@ -1157,7 +1157,7 @@ fn greedy_act(g: &Game, pi: usize, p: &AiParams) -> Option<Action> {
     }
 }
 /// Value of each candidate after it resolves (combat included), for `pi`. Illegal moves get MIN.
-fn one_ply(g: &Game, pi: usize, p: &AiParams, cands: &[Action]) -> Vec<f64> {
+pub(crate) fn one_ply(g: &Game, pi: usize, p: &AiParams, cands: &[Action]) -> Vec<f64> {
     let plain = Policy::with(AiParams { smart: p.smart & !SMART_SIM, ..*p });
     // the opponent's hidden cards as `pi` would guess them (not their real ones)
     let world = guess_world(g, pi, p);

@@ -108,13 +108,13 @@ fn who(p: usize, you: usize) -> &'static str {
         "Opponent"
     }
 }
-fn dest_name(g: &Game, d: Dest) -> String {
+pub(super) fn dest_name(g: &Game, d: Dest) -> String {
     match d {
         Dest::Base => "base".into(),
         Dest::Bf(i) => g.bf_name(i).into(),
     }
 }
-fn card_name(g: &Game, uid: u32) -> Option<&'static str> {
+pub(super) fn card_name(g: &Game, uid: u32) -> Option<&'static str> {
     g.players
         .iter()
         .flat_map(|pl| pl.hand.iter().chain(pl.champion.iter()).chain(pl.deck.iter()).chain(pl.trash.iter()))
@@ -752,6 +752,9 @@ impl App {
             v.at = std::env::var("RB_AT").ok().and_then(|x| x.parse().ok()).unwrap_or(v.last() / 2).min(v.last());
             v.reveal = std::env::var("RB_REVEAL").is_ok();
         }
+        if let Some(k) = std::env::var("RB_RECAP_TAB").ok().and_then(|x| x.parse().ok()) {
+            self.recap_tab = k;
+        }
         if s == "replay_recap" {
             self.open_recap();
         }
@@ -809,6 +812,7 @@ impl App {
                 Key::Escape,
                 Key::PageUp,
                 Key::PageDown,
+                Key::M,
             ]
             .map(|k| i.key_pressed(k))
         });
@@ -821,6 +825,7 @@ impl App {
             }
         }
         self.scrub(ctx, fr);
+        self.scene_key();
         let acts = [
             (0, Btn::RStep(-1)),
             (1, Btn::RStep(1)),
@@ -831,6 +836,7 @@ impl App {
             (4, Btn::RHome),
             (5, Btn::REnd),
             (6, Btn::RPlay),
+            (10, Btn::RvNext),
         ];
         for (k, b) in acts {
             if keys[k] {
@@ -870,6 +876,9 @@ impl App {
             Btn::Recap => self.open_recap(),
             Btn::RMoment(k) => self.go_to_moment(Some(k as usize), now),
             Btn::RecapWatch => self.go_to_moment(None, now),
+            Btn::RecapTab(k) => self.set_recap_tab(k),
+            Btn::RvMove(k) => self.go_to_key(k as usize, now),
+            Btn::RvNext => self.go_to_next_key(),
             Btn::Replays => self.open_replays(),
             Btn::RBack => {
                 if self.screen == Screen::Replay {
@@ -1001,10 +1010,12 @@ impl App {
         let w = side.width() - pad * 2.0;
         let x = side.left() + pad;
         let mom = self.viewer_has_momentum();
+        // a short window: the graph gives up some height, the keys' reminder goes
+        let short = mom && side.height() < 830.0;
         // inspector
         let cr = Rect::from_min_size(
             side.min + vec2(pad, pad),
-            vec2(w, (side.height() * if mom { 0.36 } else { 0.44 }).clamp(240.0, 420.0)),
+            vec2(w, (side.height() * if mom { 0.34 } else { 0.44 }).clamp(if mom { 220.0 } else { 240.0 }, 420.0)),
         );
         let used = match self.inspect_target(g) {
             Some((id, uid)) => {
@@ -1067,7 +1078,12 @@ impl App {
         // this step
         let (sp, stxt) = v.describe().unwrap_or((you, "The opening hands. Step forward to watch the game.".into()));
         let gal = p.layout(clean(&stxt), body(13.5), TXT, w - 22.0);
-        let bh = gal.size().y + 16.0;
+        // its grade and what was better
+        let better = self.step_verdict().and_then(|j| self.step_better(&j));
+        let bgal = better.map(|t| p.layout(clean(&t), body(13.0), DIM, w - 22.0));
+        let gh = gal.size().y;
+        let vh = if mom { 26.0 } else { 0.0 };
+        let bh = gh + 16.0 + vh + bgal.as_ref().map_or(0.0, |b| b.size().y + 3.0);
         let br = Rect::from_min_size(pos2(x, y), vec2(w, bh));
         p.rect_filled(br, 2.0, Color32::from_rgb(21, 23, 26));
         p.rect_filled(
@@ -1082,6 +1098,14 @@ impl App {
             },
         );
         p.galley(br.min + vec2(14.0, 8.0), gal, TXT);
+        if mom {
+            self.draw_verdict(p, br.min + vec2(14.0, 13.0 + gh), w - 130.0, 14.0, fr);
+            let nb = Rect::from_min_size(pos2(br.right() - 116.0, br.top() + 11.0 + gh), vec2(110.0, 24.0));
+            self.draw_next_key(p, nb, fr);
+        }
+        if let Some(b) = bgal {
+            p.galley(br.min + vec2(14.0, 11.0 + gh + vh), b, DIM);
+        }
         y += bh + 10.0;
         if let Some(e) = &v.err {
             if v.at == v.last() {
@@ -1104,14 +1128,14 @@ impl App {
             let rb = Rect::from_min_size(pos2(x + w - 74.0, y - 4.0), vec2(74.0, 24.0));
             button_look(p, rb, "Recap", ghost(), TXT, hov(Hit::Btn(Btn::Recap)), true, 0.0);
             fr.hits.push((rb, Hit::Btn(Btn::Recap), false));
-            let gr = Rect::from_min_size(pos2(x, y + 24.0), vec2(w, 72.0));
+            let gr = Rect::from_min_size(pos2(x, y + 24.0), vec2(w, if short { 50.0 } else { 72.0 }));
             fr.tip(gr, "Your win chance at each point, both hands known. Drag to scrub.");
             if let Some(v) = self.draw_replay_momentum(p, gr, fr) {
                 let t = format!("{:.0}% to win", v * 100.0);
                 let c = if v >= 0.5 { ME } else { OPP };
                 text_rot(p, pos2(rb.left() - 10.0, y + 8.0), Align2::RIGHT_CENTER, &t, bold(13.0), c, 0.0);
             }
-            y += 106.0;
+            y += if short { 82.0 } else { 106.0 };
         }
         // controls
         let bw = (w - 8.0) / 2.0;
@@ -1147,16 +1171,18 @@ impl App {
             true,
         );
         y += 36.0;
-        text_rot(
-            p,
-            pos2(x + w / 2.0, y + 6.0),
-            Align2::CENTER_CENTER,
-            "← → move  ·  ↑ ↓ turn  ·  Space play",
-            body(11.0),
-            alpha(DIM, 0.75),
-            0.0,
-        );
-        y += 20.0;
+        if !short {
+            text_rot(
+                p,
+                pos2(x + w / 2.0, y + 6.0),
+                Align2::CENTER_CENTER,
+                "← → move  ·  ↑ ↓ turn  ·  Space play  ·  M key move",
+                body(11.0),
+                alpha(DIM, 0.75),
+                0.0,
+            );
+            y += 20.0;
+        }
         // turns
         if !v.turns.is_empty() {
             label(p, pos2(x, y + 6.0), Align2::LEFT_CENTER, "Turns", 10.0, DIM);

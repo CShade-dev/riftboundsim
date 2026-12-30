@@ -59,16 +59,23 @@ impl Point {
 }
 
 pub fn features(g: &Game) -> [f32; 3] {
-    let e = (ai::evaluate(g, 0) / 100.0).clamp(-6.0, 6.0) as f32;
+    features_with(g, 0.0)
+}
+fn features_with(g: &Game, extra: f64) -> [f32; 3] {
+    let e = ((ai::evaluate(g, 0) + extra) / 100.0).clamp(-6.0, 6.0) as f32;
     let lead = g.players.iter().map(|p| p.points).max().unwrap_or(0) as f32 / 8.0;
     [e, if g.active == 0 { 1.0 } else { -1.0 }, e * lead]
 }
 /// Player 0's win chance read off the board alone.
 pub fn quick(g: &Game) -> f32 {
+    quick_with(g, 0.0)
+}
+/// The same with `extra` added to player 0's position value (what the reading leaves out).
+pub fn quick_with(g: &Game, extra: f64) -> f32 {
     if let Some(w) = g.winner {
         return if w == 0 { 1.0 } else { 0.0 };
     }
-    let z: f32 = features(g).iter().zip(FIT).map(|(a, b)| a * b).sum();
+    let z: f32 = features_with(g, extra).iter().zip(FIT).map(|(a, b)| a * b).sum();
     1.0 / (1.0 + (-z).exp())
 }
 pub fn blend(quick: f32, wins: f32, tries: u32) -> f32 {

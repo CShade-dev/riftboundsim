@@ -807,3 +807,29 @@ Calibration with full Normal: positions called about 11% won 1%, 30% won 18%, 50
 
 - Real card prices and art (both sites are blocked here), a real iPhone, and long searches (over 5 minutes).
 - Whether the advisor's cards help in your hands rather than the AI's.
+
+# Pass 17: move review (Dec 30, 2026)
+
+Asked for: grade moves like Stockfish / chess.com. Picked: judged on what the player could know, each action,
+the full label set.
+
+`gradecheck` (8 games per AI level, 120 one-turn puzzles, 6 games judged twice):
+
+| Check | Result |
+|---|---|
+| Moves of a puzzle's winning line graded Good or better | 99% of 537 |
+| Ending the turn in a won puzzle instead: Inaccuracy or worse | 67% of 120 (the rest mostly still won next turn: nothing was lost) |
+| Accuracy, Easy / Normal / Hard (first scale) | 94.2 / 95.9 / 97.3 |
+| Winners against losers, every level | winners higher |
+| Judged again in other worlds | about 80% of flagged moves flagged again; the loss differs by 0.7 points on average |
+
+Found and fixed on the way:
+- One missed attack marked down up to five later actions of the same turn: turns are judged backwards now.
+- A win the look-ahead's players can't find graded as "Best" to pass up: the puzzle solver looks for one from 5 points up.
+- "Great" went to obvious plays (the only sensible use of an ability): it now takes a move the plain AI wouldn't pick.
+- Scores bunched in the mid nineties, and lopsided games gave both sides 100: a steeper scale, weighted to when the
+  game was open.
+
+Known limits: the players in the look-ahead are the Normal AI, so a plan it wouldn't follow up (long hidden-card
+lines most of all) can be marked down unless you followed it up that same turn. About one flagged move in five is
+borderline.

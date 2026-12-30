@@ -1,10 +1,12 @@
 //! Momentum: the win-chance graph in the replay viewer, and the recap of a finished game (from the
 //! end screen or a replay). The numbers come from `rb_engine::momentum`, worked out on a thread
-//! when a replay or a recap is opened; the line starts as a quick reading and sharpens.
+//! when a replay or a recap is opened; the line starts as a quick reading and sharpens. The move
+//! review (`review_ui`) follows on the same thread and has the recap's first tab.
 
 use super::replay_ui::{describe, Viewer};
 use super::*;
 use rb_engine::game::Mode as GameMode;
+use rb_engine::grade;
 use rb_engine::momentum::{self as mo, Point, Swing, Tally};
 use rb_engine::replay::{Input, Replay};
 use std::sync::atomic::Ordering;
@@ -33,6 +35,9 @@ pub(super) struct Mom {
     key: Key,
     sh: Arc<mo::Shared>,
     facts: Arc<Mutex<Option<Facts>>>,
+    /// the move review, and its key moves in words
+    pub(super) rv: Arc<grade::Shared>,
+    pub(super) words: Arc<Mutex<Option<HashMap<usize, review_ui::Words>>>>,
 }
 fn key(r: &Replay) -> Key {
     (r.when, r.seed, r.seat)
@@ -119,15 +124,27 @@ impl App {
         while self.moms.len() >= KEEP {
             self.moms.remove(0);
         }
-        let m = Mom { key: key(r), sh: Default::default(), facts: Default::default() };
-        let (r, sh, fc) = (r.clone(), m.sh.clone(), m.facts.clone());
+        let m = Mom {
+            key: key(r),
+            sh: Default::default(),
+            facts: Default::default(),
+            rv: Default::default(),
+            words: Default::default(),
+        };
+        let (r, sh, fc, rv, wd) = (r.clone(), m.sh.clone(), m.facts.clone(), m.rv.clone(), m.words.clone());
         let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
         let threads = cores.saturating_sub(1).clamp(1, if crate::platform::PHONE { 3 } else { 16 });
         std::thread::spawn(move || {
             if let Ok(states) = mo::states_of(&r) {
                 *fc.lock().unwrap() = Some(facts(&r, &states));
                 mo::run(&states, &r.inputs, TRIES, threads, &sh);
+                if !sh.cancel.load(Ordering::Relaxed) {
+                    grade::run(&states, &r.inputs, r.seat.min(1), &review_ui::depth(), threads, &rv);
+                    let v = rv.judged.lock().unwrap().clone();
+                    *wd.lock().unwrap() = Some(review_ui::words(&r, &states, &v));
+                }
             } else {
+                rv.finished.store(true, Ordering::Relaxed);
                 sh.finished.store(true, Ordering::Relaxed);
             }
         });
@@ -135,18 +152,19 @@ impl App {
     }
     pub(super) fn drop_unfinished_momentum(&mut self) {
         self.moms.retain(|m| {
-            let done = m.sh.finished.load(Ordering::Relaxed);
+            let done = m.sh.finished.load(Ordering::Relaxed) && m.rv.finished.load(Ordering::Relaxed);
             if !done {
                 m.sh.cancel.store(true, Ordering::Relaxed);
+                m.rv.cancel.store(true, Ordering::Relaxed);
             }
             done
         });
     }
-    fn mom_of(&self, r: &Replay) -> Option<&Mom> {
+    pub(super) fn mom_of(&self, r: &Replay) -> Option<&Mom> {
         self.moms.iter().find(|m| m.key == key(r))
     }
     /// The replay a recap is about: the one being watched, else the game that just ended here.
-    fn recap_of(&self) -> Option<&Replay> {
+    pub(super) fn recap_of(&self) -> Option<&Replay> {
         if self.screen == Screen::Replay {
             self.viewer.as_ref().map(|v| &v.r)
         } else {
@@ -165,6 +183,10 @@ impl App {
     /// Watching the replay from here is fine unless a friend is on the line (their game moves on).
     fn can_watch_last(&self) -> bool {
         self.screen == Screen::Replay || (self.mp.is_none() && self.table.is_none())
+    }
+    pub(super) fn set_recap_tab(&mut self, k: u8) {
+        self.recap_tab = k;
+        self.log_scroll = 0.0;
     }
     pub(super) fn open_recap(&mut self) {
         let Some(r) = self.recap_of().cloned() else { return };
@@ -252,6 +274,7 @@ impl App {
         you: usize,
         at: Option<usize>,
         marks: &[Swing],
+        dots: &[(usize, Color32)],
         big: bool,
     ) -> Option<f32> {
         p.rect_filled(r, 4.0, Color32::from_rgb(14, 16, 19));
@@ -326,6 +349,12 @@ impl App {
                 p.circle_stroke(c, 3.4, Stroke::new(1.0, BG0));
             }
         }
+        for &(to, col) in dots {
+            let Some(k) = pts.iter().position(|x| x.at >= to) else { continue };
+            let s = if big { 4.6 } else { 3.2 };
+            p.circle_filled(xy(k), s + 1.2, BG0);
+            p.circle_filled(xy(k), s, col);
+        }
         let k = pts.iter().rposition(|x| Some(x.at) <= at).filter(|_| at.is_some())?;
         let c = xy(k);
         p.line_segment([pos2(c.x, r.top()), pos2(c.x, r.bottom())], Stroke::new(1.4, GOLD2));
@@ -339,7 +368,10 @@ impl App {
         let pts = self.points_of(&v.r);
         let you = self.seats().0;
         let at = v.stops[v.at];
-        let now = self.draw_graph(p, r, &pts, you, Some(at), &self.swings_of(&v.r, &pts), false);
+        let dots = self.key_dots(&v.r);
+        // once the moves are graded they mark the line; until then the swings do
+        let marks = if dots.is_empty() { self.swings_of(&v.r, &pts) } else { vec![] };
+        let now = self.draw_graph(p, r, &pts, you, Some(at), &marks, &dots, false);
         if let Some(f) = self.mom_progress(&v.r) {
             // still sharpening: a thin bar along the foot
             let w = r.width() * f;
@@ -371,7 +403,12 @@ impl App {
             ),
             None => "Unfinished".into(),
         };
+        let moves = self.recap_tab == 0;
+        let dots = if moves { self.key_dots(r) } else { vec![] };
+        let shown: &[Swing] = if moves { &[] } else { &marks };
+        let tabs = [("Moves", Btn::RecapTab(0), true), ("Swings", Btn::RecapTab(1), true)];
         let foot = format!("Win chances with both hands known: from each point the AI plays the game out {TRIES} times, with the cards still to come shuffled. A guide, not a verdict on your play.");
+        let foot = if moves { review_ui::REVIEW_NOTE.to_string() } else { foot };
         let foe =
             if self.mp.is_some() || r.humans.as_ref().is_some_and(|h| h.iter().all(|x| *x)) { "Friend" } else { "AI" };
         let watch = self.can_watch_last();
@@ -394,18 +431,35 @@ impl App {
             let h0 = fr.hits.len();
             let (x, mut y) = (body_r.left(), body_r.top() - off);
             y += text_wrap(&cp, pos2(x, y), cw, &head, bold(14.0), TXT, 0.0, pos2(x, y)) + 8.0;
-            let gh = if wide { 96.0 } else { 140.0 };
-            self.draw_graph(&cp, Rect::from_min_size(pos2(x, y), vec2(cw, gh)), &pts, you, None, &marks, true);
-            y += gh + 10.0;
+            let gh = if wide { 96.0 } else { 120.0 };
+            self.draw_graph(&cp, Rect::from_min_size(pos2(x, y), vec2(cw, gh)), &pts, you, None, shown, &dots, true);
+            y += gh + 6.0;
+            let h1 = fr.hits.len();
+            y = self.page_tabs(&cp, pos2(x, y), cw, &tabs, usize::from(!moves), fr) + 10.0;
+            for h in &mut fr.hits[h1..] {
+                h.2 = true;
+            }
             let (mx, my) = if wide { (x + cw + 14.0, body_r.top() - off) } else { (x, y) };
-            let mut y2 = self.draw_moments(&cp, pos2(mx, my), cw, &marks, &facts, you, prog.is_some(), watch, fr) + 6.0;
+            // upright, the accuracy comes first
+            let my = if moves && !wide { self.draw_accuracy(&cp, pos2(x, y), cw, r, foe, fr) + 12.0 } else { my };
+            let mut y2 = if moves {
+                self.draw_keys(&cp, pos2(mx, my), cw, r, watch, fr) + 6.0
+            } else {
+                self.draw_moments(&cp, pos2(mx, my), cw, &marks, &facts, you, prog.is_some(), watch, fr) + 6.0
+            };
             if watch && self.screen != Screen::Replay {
                 let wr = Rect::from_min_size(pos2(mx, y2), vec2(cw, 40.0));
                 self.modal_btn(&cp, wr, "Watch the Replay", Btn::RecapWatch, slate(), true, fr);
                 y2 += 50.0;
             }
             let ty = if wide { y } else { y2 };
-            let mut end = draw_tally(&cp, pos2(x, ty), cw, &facts.tally, you, foe);
+            let mut end = if !moves {
+                draw_tally(&cp, pos2(x, ty), cw, &facts.tally, you, foe)
+            } else if wide {
+                self.draw_accuracy(&cp, pos2(x, ty), cw, r, foe, fr)
+            } else {
+                ty
+            };
             end = end.max(y2) + 6.0;
             end += text_wrap(&cp, pos2(x, end), body_r.width(), &foot, body(11.0), DIM, 0.0, pos2(x, end)) + 8.0;
             for h in &mut fr.hits[h0..] {
@@ -422,11 +476,21 @@ impl App {
         let mut y = b.top() + 74.0;
         text_rot(p, pos2(x, y + 8.0), Align2::LEFT_CENTER, &head, bold(17.0), TXT, 0.0);
         y += 28.0;
-        self.draw_graph(p, Rect::from_min_size(pos2(x, y), vec2(w, 210.0)), &pts, you, None, &marks, true);
-        y += 226.0;
+        self.draw_graph(p, Rect::from_min_size(pos2(x, y), vec2(w, 150.0)), &pts, you, None, shown, &dots, true);
+        y += 154.0;
+        let h1 = fr.hits.len();
+        y = self.page_tabs(p, pos2(x, y), w, &tabs, usize::from(!moves), fr) + 12.0;
+        for h in &mut fr.hits[h1..] {
+            h.2 = true;
+        }
         let tw = 330.0;
-        self.draw_moments(p, pos2(x, y), w - tw - 28.0, &marks, &facts, you, prog.is_some(), watch, fr);
-        draw_tally(p, pos2(x + w - tw, y), tw, &facts.tally, you, foe);
+        if moves {
+            self.draw_keys(p, pos2(x, y), w - tw - 28.0, r, watch, fr);
+            self.draw_accuracy(p, pos2(x + w - tw, y), tw, r, foe, fr);
+        } else {
+            self.draw_moments(p, pos2(x, y), w - tw - 28.0, &marks, &facts, you, prog.is_some(), watch, fr);
+            draw_tally(p, pos2(x + w - tw, y), tw, &facts.tally, you, foe);
+        }
         let by = b.bottom() - 60.0;
         text_wrap(p, pos2(x, by), w - 360.0, &foot, body(12.0), DIM, 0.0, pos2(x, by));
         let mut bx = b.right() - 28.0 - 140.0;
