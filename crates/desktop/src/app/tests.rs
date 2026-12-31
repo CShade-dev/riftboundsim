@@ -2183,6 +2183,39 @@ fn a_replay_grades_its_moves_and_leads_to_the_key_ones() {
     }
 }
 #[test]
+fn training_runs_stops_and_starts_over() {
+    let mut app = App::blank();
+    let ctx = egui::Context::default();
+    app.on_train_btn(Btn::Tr(0), &ctx, 0.0);
+    assert!(app.screen == Screen::Train);
+    for size in [vec2(1480.0, 920.0), vec2(1120.0, 740.0)] {
+        ui_frame(&mut app, &ctx, size, 0.1, vec![]);
+        ui_frame(&mut app, &ctx, size, 0.2, vec![]);
+        assert!(app.last_hits.iter().any(|h| h.1 == Hit::Btn(Btn::Tr(2))), "{size:?}");
+    }
+    app.on_train_btn(Btn::Tr(13), &ctx, 0.3);
+    app.on_train_btn(Btn::Tr(2), &ctx, 0.3);
+    assert!(app.train.running());
+    // it goes on while you look elsewhere, and says so
+    app.on_train_btn(Btn::Tr(1), &ctx, 0.4);
+    assert!(app.train.home_label().starts_with("Training"));
+    wait_for("an exam", || {
+        app.poll_train(&ctx, 1.0);
+        app.train.exams() > 0
+    });
+    app.on_train_btn(Btn::Tr(3), &ctx, 2.0);
+    wait_for("the end", || {
+        app.poll_train(&ctx, 2.0);
+        !app.train.running()
+    });
+    // starting over asks first
+    app.on_train_btn(Btn::Tr(5), &ctx, 3.0);
+    assert!(app.train.exams() > 0);
+    app.on_train_btn(Btn::Tr(4), &ctx, 3.0);
+    app.on_train_btn(Btn::Tr(5), &ctx, 3.0);
+    assert_eq!(app.train.exams(), 0);
+}
+#[test]
 fn the_advisor_needs_a_collection_then_finds_and_saves() {
     let _l = DECKS_FILE.lock().unwrap_or_else(|e| e.into_inner());
     let file = std::env::temp_dir().join(format!("rb-up-{}.json", std::process::id()));
@@ -2727,6 +2760,7 @@ fn layout_audit() {
         ("replays", |a| a.open_replays()),
         ("stats", |a| a.open_stats()),
         ("upgrade", |a| a.scene_upgrade("upgrade")),
+        ("train_run", |a| a.scene_train("train_run")),
         ("upgrade_done", |a| a.scene_upgrade("upgrade_done")),
         ("friend", |a| a.open_mp()),
         ("table", |a| a.scene_table("table")),

@@ -76,6 +76,10 @@ pub enum Timing {
 /// A card: its index in the catalog.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, Default)]
 pub struct Cid(pub u16);
+/// How many cards there are (every `Cid` is below it).
+pub fn catalog_len() -> usize {
+    catalog().cards.len()
+}
 impl Cid {
     /// Look a card up by its full name ("Jinx, Demolitionist"). Panics if unknown: for tests and scripts.
     pub fn named(name: &str) -> Cid {

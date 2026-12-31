@@ -34,6 +34,7 @@ mod table_ui;
 mod theory_ui;
 mod top_ui;
 mod touch;
+mod train_ui;
 mod updates_ui;
 mod upgrade_ui;
 use board::*;
@@ -160,6 +161,9 @@ enum Btn {
     // the upgrade advisor: open it on the selected deck, back, this deck or all cards, new cards at most,
     // search time, search, finish now, cancel, copy the list, save the upgraded deck
     UpOpen,
+    // training the Hard AI: 0 open, 1 back, 2 start, 3 stop, 4 forget it (asks first), 5 yes forget,
+    // 6 copy where the file is, 10.. how long, 20.. cores
+    Tr(u8),
     UpBack,
     UpMode(u8),
     UpLimit(u8),
@@ -426,6 +430,7 @@ enum Screen {
     League,
     Puzzles,
     Upgrade,
+    Train,
 }
 
 /// The deck-import dialog.
@@ -509,6 +514,7 @@ pub struct App {
     /// the recap's tab: 0 moves, 1 swings
     recap_tab: u8,
     upgrade: Option<upgrade_ui::UpView>,
+    train: train_ui::TrainPage,
     /// names of the cards in the game on screen, longest first: which card a log line is about
     names: Vec<(&'static str, Cid)>,
     /// how far the open pile can scroll (set while drawing)
@@ -667,6 +673,9 @@ impl App {
         if let Ok(s) = std::env::var("RB_SCENE") {
             if s.starts_with("upgrade") {
                 a.scene_upgrade(&s);
+            }
+            if s.starts_with("train") {
+                a.scene_train(&s);
             }
         }
         // debug: open a section as its tab would (RB_TAB=friends, theory, replays, ...)
@@ -863,6 +872,7 @@ impl App {
             replay_from_game: false,
             recap_tab: 0,
             upgrade: None,
+            train: train_ui::TrainPage::load(),
             names: vec![],
             scroll_max: Default::default(),
             seat: 0,
@@ -2022,12 +2032,14 @@ impl eframe::App for App {
         if let Some(g) = self.g.take() {
             self.save_live(&g, 0.0);
         }
+        self.train.close();
     }
     #[cfg(target_os = "ios")]
     fn on_exit(&mut self) {
         if let Some(g) = self.g.take() {
             self.save_live(&g, 0.0);
         }
+        self.train.close();
     }
 }
 
@@ -2052,6 +2064,7 @@ impl App {
             self.toast(m, c, now);
         }
         self.poll_upgrade(now);
+        self.poll_train(&ctx, now);
         self.poll_mp(now);
         self.poll_party(now);
         self.poll_speed(&ctx, now);
@@ -2182,6 +2195,7 @@ impl App {
             Screen::League => self.draw_league(&painter, page, now, &mut fr),
             Screen::Puzzles => self.draw_puzzles(&painter, page, now, &mut fr),
             Screen::Upgrade => self.draw_upgrade(&painter, page, now, &mut fr),
+            Screen::Train => self.draw_train(&painter, page, now, &mut fr),
         }
         // a phone: a new screen fades in (a game's quick transition, not a cut)
         if self.form.phone() {
@@ -2398,6 +2412,8 @@ impl App {
             self.top_input(&ctx, &resp, pointer, &fr, now);
         } else if self.screen == Screen::Upgrade {
             self.upgrade_input(&ctx, &resp, pointer, &fr, now);
+        } else if self.screen == Screen::Train {
+            self.train_input(&ctx, &resp, pointer, &fr, now);
         } else if self.screen == Screen::League {
             self.league_input(&ctx, &resp, pointer, &fr, now);
         } else {
