@@ -567,7 +567,7 @@ impl App {
                                 ai::Level::Easy => "Plays like a beginner",
                                 ai::Level::Normal => "Plans out each turn",
                                 ai::Level::Hard => {
-                                    "Reads your deck and hand from what you play, thinks 2–3 turns ahead"
+                                    "Reads your deck and hand from what you play, judges positions by what it learned playing itself"
                                 }
                             }
                             .to_string(),

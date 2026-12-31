@@ -151,6 +151,9 @@ pub struct AiParams {
     pub smart: u32,
     /// Position evaluation weights (see `eval_features`).
     pub ew: [f64; N_FEAT],
+    /// 1v1: compare whole turns by the learned judge instead of `ew` (what a network's own practice
+    /// games are played with, and how Hard picks which moves to look at closely).
+    pub brain: Option<&'static crate::brain::Net>,
 }
 
 impl AiParams {
@@ -171,6 +174,7 @@ impl AiParams {
         blunder: 0.0,
         smart: 0,
         ew: EVAL_HAND,
+        brain: None,
     };
     /// Result of `cargo run --release --example train` (see docs/AI.md).
     pub const TUNED: AiParams = AiParams {
@@ -218,6 +222,11 @@ pub struct Policy {
     /// Hard: threads for the futures (None: the machine's cores, at most 4). The result doesn't
     /// depend on it, only how fast it comes.
     pub threads: Option<usize>,
+    /// Hard: the learned judge of where futures end (1v1; None: the hand-set weights).
+    pub brain: Option<&'static crate::brain::Net>,
+    /// Hard, with a `brain`: its horizon and (in the flat search) futures per candidate. The network
+    /// reads a position better than playing on from it does, so short looks do (docs/AI.md).
+    pub look: (u32, usize),
 }
 impl Policy {
     /// Hard's settings come from coached self-play on the meta decks (docs/AI.md): 12 futures of 6 turns
@@ -238,6 +247,8 @@ impl Policy {
             own_smart: 0,
             think_ms: if hard { 800 } else { 0 },
             threads: None,
+            brain: if hard { crate::brain::current() } else { None },
+            look: (2, 8),
         }
     }
     /// For batch work (theorycraft, speed tests, tests): the same levels, but Hard searches a fixed
@@ -1150,7 +1161,8 @@ fn greedy_act(g: &Game, pi: usize, p: &AiParams) -> Option<Action> {
     }
     let vals = one_ply(g, pi, p, &cands);
     let (bi, bv) = vals.iter().enumerate().max_by(|x, y| x.1.total_cmp(y.1)).map(|(i, v)| (i, *v))?;
-    if bi != 0 && bv > vals[0] + GREEDY_MARGIN {
+    let margin = if p.brain.is_some_and(|_| crate::brain::fits(g)) { BRAIN_MARGIN } else { GREEDY_MARGIN };
+    if bi != 0 && bv > vals[0] + margin {
         Some(cands[bi].clone())
     } else {
         None
@@ -1161,6 +1173,7 @@ pub(crate) fn one_ply(g: &Game, pi: usize, p: &AiParams, cands: &[Action]) -> Ve
     let plain = Policy::with(AiParams { smart: p.smart & !SMART_SIM, ..*p });
     // the opponent's hidden cards as `pi` would guess them (not their real ones)
     let world = guess_world(g, pi, p);
+    let brain = p.brain.filter(|_| crate::brain::fits(g));
     cands
         .iter()
         .map(|a| {
@@ -1178,7 +1191,7 @@ pub(crate) fn one_ply(g: &Game, pi: usize, p: &AiParams, cands: &[Action]) -> Ve
                 }
                 steps += 1;
             }
-            if matches!(a, Action::EndTurn) {
+            if matches!(a, Action::EndTurn) && brain.is_none() {
                 return evaluate_p(g, pi, p);
             }
             if p.smart & SMART_TURNPLAN != 0 {
@@ -1204,12 +1217,30 @@ pub(crate) fn one_ply(g: &Game, pi: usize, p: &AiParams, cands: &[Action]) -> Ve
                     steps += 1;
                 }
             }
+            if let Some(b) = brain {
+                // it reads positions as the turn has just changed hands: end this one
+                let turn = g.turn_num;
+                while c.winner.is_none() && c.turn_num == turn && steps < 260 {
+                    let ok = if c.is_open_main(pi) {
+                        c.dispatch(pi, Action::EndTurn).is_ok()
+                    } else {
+                        ai_step_with(&mut c, [&plain, &plain])
+                    };
+                    if !ok {
+                        break;
+                    }
+                    steps += 1;
+                }
+                return b.value(&c, pi) * 100.0;
+            }
             evaluate_p(&c, pi, p)
         })
         .collect()
 }
 /// How much better (in `evaluate` points) a move must look to override the heuristic. Tested 0-25; 3 was best.
 const GREEDY_MARGIN: f64 = 3.0;
+/// The same with a learned judge, in percent of win chance.
+const BRAIN_MARGIN: f64 = 0.5;
 
 /// Try each answer to a prompt, let the effect finish, and keep the best resulting position.
 /// Returns the game with the chosen answer applied.
@@ -1561,7 +1592,7 @@ pub fn xp_value(g: &Game, s: usize, own: bool) -> f64 {
 }
 
 /// Candidate actions worth comparing (the heuristic's pick is always first).
-fn candidates(g: &Game, pi: usize, p: &AiParams) -> Vec<Action> {
+pub(crate) fn candidates(g: &Game, pi: usize, p: &AiParams) -> Vec<Action> {
     let mut v = vec![heuristic(g, pi, p)];
     let push = |a: Action, v: &mut Vec<Action>| {
         if !v.iter().any(|x| format!("{x:?}") == format!("{a:?}")) {
@@ -1714,6 +1745,17 @@ pub fn hard_scores(g: &Game, pi: usize, pol: &Policy) -> Option<Vec<(Action, f64
     if g.phase == Phase::Mulligan || !g.chain.is_empty() || g.pending.is_some() {
         return None;
     }
+    // (the network only knows 1v1)
+    let brain = pol.brain.filter(|_| crate::brain::fits(g));
+    let mut pol = *pol;
+    if brain.is_some() {
+        (pol.horizon, pol.samples) = pol.look;
+        // it also picks the moves worth a closer look, and plans Hard's own turns inside the futures
+        // (55.4% ± 4.4 against futures played by the plain heuristics, for less thinking)
+        pol.p.brain = brain;
+        pol.own_smart = SMART_SIM | SMART_TURNPLAN;
+    }
+    let pol = &pol;
     let mut cands = candidates(g, pi, &pol.p);
     if cands.len() <= 1 {
         return None;
@@ -1766,6 +1808,10 @@ pub fn hard_scores(g: &Game, pi: usize, pol: &Policy) -> Option<Vec<(Action, f64
                 break;
             }
             steps += 1;
+        }
+        if let Some(b) = brain {
+            // (percent, so the small bias toward the heuristic's pick stays small)
+            return Some((b.value(&s, pi) * 100.0, steps as u64 + 1));
         }
         // a facedown card is still a card to play (for free); without this, hiding looks like losing one
         let fd = |o: usize| {
@@ -1835,7 +1881,7 @@ pub fn hard_scores(g: &Game, pi: usize, pol: &Policy) -> Option<Vec<(Action, f64
             alive.truncate(alive.len().div_ceil(2));
         }
         target *= 2;
-        if target > 64 {
+        if target > if brain.is_some() { 256 } else { 64 } {
             break;
         }
     }

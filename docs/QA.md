@@ -833,3 +833,11 @@ Found and fixed on the way:
 Known limits: the players in the look-ahead are the Normal AI, so a plan it wouldn't follow up (long hidden-card
 lines most of all) can be marked down unless you followed it up that same turn. About one flagged move in five is
 borderline.
+
+# Pass 18: overnight training (Dec 30, 2026)
+
+The numbers are in docs/AI.md. Tests: a run practises, takes exams, stops, and a second one carries on from it; a new best
+is only ever kept with its file on disk; a cut or foreign network file is refused; the Train page starts, stops and
+starts over (asking first). Rejected here for real: a version that won 51.0% of 1,600 exam games.
+
+Not tested: a whole night, and Windows (this workspace has two Linux cores).

@@ -444,6 +444,7 @@ impl App {
                 self.on_coll_btn(b, ctx, now)
             }
             Btn::UpOpen => self.on_upgrade_btn(b, ctx, now),
+            Btn::Tr(_) => self.on_train_btn(b, ctx, now),
             Btn::Goldfish(f) => self.start_goldfish(self.deck_sel, f == 0, now),
             Btn::SpeedTest => self.start_speed(self.deck_sel, now),
             Btn::SpeedStop => {
@@ -677,7 +678,7 @@ impl App {
                         ai::Level::Easy => "Plays like a beginner".into(),
                         ai::Level::Normal => "Plans out each turn".into(),
                         ai::Level::Hard => {
-                            "Guesses your deck and hand from what you play, and thinks 2–3 turns ahead (about a second)"
+                            "Guesses your deck and hand from what you play, and judges positions by what it learned playing itself (thinks up to about a second)"
                                 .into()
                         }
                     },
@@ -719,7 +720,7 @@ impl App {
                 );
                 fr.hits.push((r, Hit::Btn(btns[j]), false));
                 if gi == 1 {
-                    fr.tip(r, ["Plays like a beginner", "Plans out each turn", "Guesses your deck and hand from what you play, and thinks 2–3 turns ahead (about a second)"].get(j).copied().unwrap_or(""));
+                    fr.tip(r, ["Plays like a beginner", "Plans out each turn", "Guesses your deck and hand from what you play, and judges positions by what it learned playing itself (thinks up to about a second)"].get(j).copied().unwrap_or(""));
                 }
             }
             if gi != 1 {
@@ -792,6 +793,15 @@ impl App {
             if ur.right() < pr.left() - 8.0 {
                 button_look(p, ur, &lab, ghost(), GOLD2, self.cur_hover == Some(Hit::Btn(Btn::Upd(5))), true, 0.0);
                 fr.hits.push((ur, Hit::Btn(Btn::Upd(5)), false));
+            }
+            // training the Hard AI, and how it's going
+            let lab = self.train.home_label();
+            let w = p.layout_no_wrap(lab.clone(), bold(12.0), TXT).size().x + 22.0;
+            let tr = Rect::from_min_size(pos2(ur.right() + 8.0, ur.top()), vec2(w, 26.0));
+            if tr.right() < pr.left() - 8.0 {
+                button_look(p, tr, &lab, ghost(), GOLD2, self.cur_hover == Some(Hit::Btn(Btn::Tr(0))), true, 0.0);
+                fr.hits.push((tr, Hit::Btn(Btn::Tr(0)), false));
+                fr.tip(tr, "Let the Hard AI practise against itself, overnight if you like, and get better");
             }
         }
         fr.tip(fl, format!("Card data {} · Core Rules Oct 9, 2026 · {scripted} of {deckable} cards scripted. Not made or endorsed by Riot Games.", cat.meta.scraped));

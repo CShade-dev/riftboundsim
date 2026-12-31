@@ -97,6 +97,28 @@ Hard vs the new Normal on random meta matchups (`coach hardn`), Hard alternating
 
 **Tried and dropped: learning the position evaluation.** `coach collect` recorded 206,528 positions from 8,000 Normal-vs-Normal meta games, and `tools/fit_eval.py` fitted the evaluation to who won. The fitted weights predict the winner better (72.5% vs 66.7% on held-out positions), but as a search objective they were much worse: Normal with them won only 28.6% (6,080 games). The fit learned correlations, like "holding battlefields" scoring negative because holds are already counted in points, that a search then exploits badly. A direct hill-climb of the weights by self-play (`coach tune-eval`, 18 rounds of 3,040 games) found no change worth keeping, so the hand-set weights stay.
 
+## Overnight training: a learned judge for Hard (Dec 30 2026)
+Asked for: "I'd like to train it overnight." Picked: a button in the app, the 20 meta decks, it replaces Hard. `rb_engine::brain` is a small network (card rows by zone, plain counts, one hidden layer) that reads a position; `rb_engine::train` teaches it by self-play. Tools: `examples/brain.rs`.
+
+**Hard with it** (each deal played from both seats, batch search, ± two standard errors):
+
+| Hard with | against | Win rate |
+|---|---|---|
+| the shipped network, as shipped | the original Hard | **61.3% ± 4.8** of 400, for less thinking (1.0 s a game against 1.4) |
+| the same, decks it never practised (`top`) | the original Hard | 57.9% ± 6.2 of 240 |
+| the same, with the app's time budget | the original batch Hard | 65.0% ± 14.8 of 40 |
+| the network only where futures end | the original Hard | 58.6% ± 4.6 of 440 (an earlier network) |
+| ...and planning its own turns inside the futures | without that | 55.4% ± 4.4 of 480 (kept) |
+
+**The network alone**, steering Normal's one-turn look-ahead (`brain quick`), against Normal, at Normal's speed: 46% after 4 minutes of training, 56% after 45, **63.7% ± 2.1** as shipped.
+
+**What it took:**
+- November's fitted weights predicted winners better and played worse. Three differences: odd moves in the opening turns of practice games (it sees more than what the AI already does), positions only from where a look-ahead ends (the turn has just changed hands), and cards, not just totals.
+- Learning from Normal's games levels off within the hour: a second generation tied the first (50.2% ± 4.7). Practice is steered by the learner itself now.
+- It memorised: log loss 0.34 on games it had studied, 0.41 on new ones. Tempering each result by how the following turns were judged brought the new-game figure from 0.397 to 0.386 on the same games, and won 53.3% ± 2.0 against the network it started from where the bare result won 49.8% ± 2.0. Anything from 0.3 to 0.7 of the result kept per turn does alike.
+
+**What to expect from more:** about 60% of a network's lead carries over to Hard (56.9% alone became 54.2% ± 3.1 in Hard; 53.3% became 50.3% ± 3.1), so a new best takes a network lead of about four points. Three hours on the two cores here gave three points. An exam's margin at 1,600 games is ± 2.5.
+
 ## Hidden cards (Dec 2 2026)
 Before testing Teemo decks, the AI's handling of [Hidden] was checked. `coach abvs` compares two flag sets on the meta decks; `examples/pilot.rs` plays one deck against all 20 meta decks under two flag sets on the same seeds.
 

@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod bans;
 pub mod belief;
+pub mod brain;
 pub mod cards;
 pub mod catalog;
 pub mod collection;
@@ -24,6 +25,7 @@ pub mod scripts;
 pub mod sealed;
 pub mod theory;
 pub mod top;
+pub mod train;
 pub mod upgrade;
 
 pub use cards::*;
